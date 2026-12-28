@@ -1054,7 +1054,9 @@ if (hosted) {
   Object.assign($('key'), { type: 'text', placeholder: 'Código', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: false, className: 'code' });
   $('key').setAttribute('aria-label', 'Código de tu computadora');
   $('login-hint').textContent = 'Iniciá eterClod en tu computadora y escribí el código que muestra.';
-  if (!pc?.url) $('asleep').querySelector('p').textContent = 'Fijate que esté prendida, con internet y con eterClod abierto. Si le quitaste el acceso a este dispositivo, conectalo de nuevo con un código.';
+  $('asleep').querySelector('p').textContent = pc?.url
+    ? 'Este dispositivo guardó una conexión anterior, por túnel. Tocá el botón y escribí el código que muestra eterClod en tu computadora.'
+    : 'Fijate que esté prendida, con internet y con eterClod abierto. Si le quitaste el acceso a este dispositivo, conectalo de nuevo con un código.';
   $('other-pc').hidden = false;
   $('other-pc').onclick = () => { savePc(null); location.reload(); };
 }
