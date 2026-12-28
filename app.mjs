@@ -23,7 +23,7 @@ const VENDOR = {
 };
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
 };
 const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -88,6 +88,9 @@ export function createApp({ root, key }) {
       if (!t) throw new HttpError(400, 'Ese agente no está instalado');
       return t;
     },
+    // Para pasar la clave a la app instalada en iPhone, que no comparte la sesión con Safari.
+    // No da más poder: con sesión ya hay una terminal que puede leerla.
+    'POST /api/key': () => ({ key }),
     'GET /api/account': () => account.status(),
     'POST /api/account/login': (_, b) => account.start(b.kind),
     'POST /api/account/code': (_, b) => account.code(b.code),
@@ -109,7 +112,7 @@ export function createApp({ root, key }) {
     if (!stream) { res.writeHead(404, HEADERS).end(); return; }
     stream.once('open', () => {
       // Comprimido: por el celular se nota.
-      const gzip = type !== TYPES['.woff2'] && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      const gzip = !/^(font|image\/png)/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       res.writeHead(200, { ...HEADERS, 'Content-Type': type, Vary: 'Accept-Encoding', ...(gzip && { 'Content-Encoding': 'gzip' }) });
       if (gzip) stream.pipe(zlib.createGzip()).pipe(res); else stream.pipe(res);
     });

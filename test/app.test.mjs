@@ -104,3 +104,21 @@ test('la terminal sigue viva al desconectarse y muestra lo que pasó', async () 
   await bye;
   assert.deepEqual((await (await call('GET', 'state')).json()).terms, []);
 });
+
+test('se puede instalar como app', async () => {
+  const m = await (await fetch(base + '/app.webmanifest')).json();
+  assert.equal(m.display, 'standalone');
+  for (const i of m.icons) {
+    const r = await fetch(base + i.src);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+    const png = Buffer.from(await r.arrayBuffer());
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, i.sizes);
+  }
+  assert.match((await fetch(base + '/sw.js')).headers.get('content-type'), /javascript/);
+});
+
+test('la clave sólo se copia con sesión y desde Puente', async () => {
+  assert.equal((await call('POST', 'key', {}, { cookie: '' })).status, 401);
+  assert.equal((await call('POST', 'key', {}, { origin: 'https://otra.test' })).status, 403);
+  assert.deepEqual(await (await call('POST', 'key', {})).json(), { key: 'secreta' });
+});

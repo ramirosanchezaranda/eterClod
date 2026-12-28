@@ -237,10 +237,12 @@ section, aside { min-width: 0; min-height: 0; display: flex; flex-direction: col
 @keyframes hop { 30% { transform: translateY(-20px); } 60% { transform: none; } 78% { transform: translateY(-7px); } }
 #dock .phone { display: none; }
 
-/* Paneles: Ajustes y Cuenta */
+/* La computadora no contesta */
+#asleep { position: fixed; inset: 0; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; text-align: center; color: var(--text); } #asleep h1 { font-size: 24px; font-weight: 700; } #asleep p { max-width: 40ch; text-wrap: balance; font-weight: 540; } #asleep .trying { margin-top: 8px; }
+/* Paneles: Ajustes, Cuenta e Instalar */
 .panel { border: 0; padding: 0; margin: auto 24px auto auto; width: 380px; max-width: calc(100vw - 24px); max-height: min(780px, calc(100dvh - 40px)); border-radius: 24px; color: var(--text); background: color-mix(in oklab, var(--card) 93%, var(--text) 4%); box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 .5px var(--rim), var(--lift); overflow: hidden; }
 .panel[open] { display: flex; flex-direction: column; animation: pop .26s var(--ease); }
-.panel::backdrop { background: transparent; } #account { margin: auto; } #account::backdrop { background: rgb(4 12 26 / .38); }
+.panel::backdrop { background: transparent; } #account, #install { margin: auto; } :is(#account, #install)::backdrop { background: rgb(4 12 26 / .38); }
 .panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px 20px; } .panel h2 { outline: 0; font-size: 18px; font-weight: 700; } .panel header svg { width: 14px; }
 .scroll { overflow: auto; padding: 4px 14px 16px; display: grid; gap: 8px; scrollbar-width: thin; }
 .panel h3 { margin: 10px 6px 0; font-size: 13px; font-weight: 620; color: var(--mute); }
@@ -282,7 +284,7 @@ section, aside { min-width: 0; min-height: 0; display: flex; flex-direction: col
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 10px; } .choices button { padding: 9px 8px; }
 #ask-yes { background: var(--paint); color: #fff; }
 
-#toast, #offline { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); z-index: 50; border-radius: 99px; padding: 9px 17px; font-weight: 600; max-width: calc(100vw - 32px); width: max-content; }
+#toast, #offline { position: fixed; left: 50%; top: max(20px, calc(env(safe-area-inset-top) + 8px)); transform: translateX(-50%); z-index: 50; border-radius: 99px; padding: 9px 17px; font-weight: 600; max-width: calc(100vw - 32px); width: max-content; }
 #toast { background: var(--night); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2), var(--lift); border-radius: 20px; } #toast:empty { display: none; }
 #offline { display: flex; align-items: center; gap: 9px; } #offline svg { color: var(--accent); }
 
@@ -305,7 +307,7 @@ section, aside { min-width: 0; min-height: 0; display: flex; flex-direction: col
   .lights { display: none; } #close-file { display: grid; }
   .brand { padding: 20px 12px 14px 20px; } .brand strong { font-size: 30px; letter-spacing: -.03em; line-height: 1.1; } #link { font-size: 14px; }
   .brand .icon, .foot .icon { width: 42px; height: 42px; } .brand .icon svg, .foot .icon svg { width: 23px; height: 23px; }
-  .panel { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 82dvh; border-radius: 26px 26px 0 0; padding-bottom: env(safe-area-inset-bottom); } #account { margin: auto 0 0; } .panel .segments button { padding: 8px 12px; } .dots button { width: 26px; height: 26px; } .dots { gap: 6px; } .row { padding-right: 8px; } .panel .close { width: 40px; height: 40px; } .row.wide { display: none; }
+  .panel { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 82dvh; border-radius: 26px 26px 0 0; padding-bottom: env(safe-area-inset-bottom); } #account, #install { margin: auto 0 0; } .panel .segments button { padding: 8px 12px; } .dots button { width: 26px; height: 26px; } .dots { gap: 6px; } .row { padding-right: 8px; } .panel .close { width: 40px; height: 40px; } .row.wide { display: none; }
   #tree button { font-size: 16.5px; padding-top: 9px; padding-bottom: 9px; gap: 10px; border-radius: 12px; } #tree svg.kind { width: 22px; height: 22px; }
   .bar .icon { width: 38px; height: 38px; } .bar button { min-height: 36px; }
   .screen { inset: 2px 4px 4px 12px; }

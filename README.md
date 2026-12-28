@@ -39,6 +39,12 @@ tailscale serve --bg 7777
 node server.mjs /ruta/a/tus/proyectos --url https://tu-pc.tu-red.ts.net
 ```
 
+### Instalarla como app
+
+Con la dirección `https://` abierta, en Launchpad tocá **Instalar app**. En Android y en Chrome o Edge de escritorio aparece el cartel de instalación. En iPhone, Puente te muestra los pasos: copiar la clave, **Compartir → Agregar a inicio** y pegarla una vez.
+
+Se abre a pantalla completa, con su ícono. Si la computadora está apagada, la app abre igual y espera a que vuelva. En el dispositivo se guarda sólo la interfaz, nunca tus archivos.
+
 La computadora tiene que estar prendida y sin suspenderse.
 
 ## Seguridad

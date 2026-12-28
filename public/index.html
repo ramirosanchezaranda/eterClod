@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#0a1730">
 <title>Puente</title>
 <link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/pwa/apple.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Puente">
 <link rel="preload" href="/vendor/sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/vendor/cm/lib/codemirror.css">
@@ -28,6 +34,13 @@
     <p class="hint">La clave aparece en la ventana donde iniciaste Puente.</p>
   </div>
 </form>
+
+<div id="asleep" role="status" hidden>
+  <img src="/icon.svg" alt="" width="84" height="84">
+  <h1>Tu computadora no responde</h1>
+  <p>Fijate que esté prendida, sin suspender y con Puente abierto. Si usás Tailscale, activalo en este dispositivo.</p>
+  <p class="trying">Reintentando…</p>
+</div>
 
 <div id="app" data-view="home" hidden>
   <aside id="files" class="glass" aria-label="Archivos">
@@ -136,6 +149,11 @@
 <dialog id="account" class="panel" aria-labelledby="account-title">
   <header><h2 id="account-title" tabindex="-1" autofocus>Cuenta de Claude</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
   <div class="scroll" id="account-body"></div>
+</dialog>
+
+<dialog id="install" class="panel" aria-labelledby="install-title">
+  <header><h2 id="install-title" tabindex="-1" autofocus>Instalar Puente</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
+  <div class="scroll" id="install-body"></div>
 </dialog>
 
 <dialog id="ask" aria-labelledby="ask-title">

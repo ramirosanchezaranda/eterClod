@@ -27,3 +27,7 @@
   window.look = { get, set(k, v) { prefs[k] = v; save(); }, reset() { prefs = {}; save(); } };
   apply();
 }
+
+// Chrome avisa una sola vez, y temprano, que la app se puede instalar.
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.installer = e; dispatchEvent(new Event('installable')); });
+addEventListener('appinstalled', () => { window.installer = null; dispatchEvent(new Event('installable')); });

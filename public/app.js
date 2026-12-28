@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const app = $('app');
 const phone = matchMedia('(max-width: 760px)');
 const touch = matchMedia('(pointer: coarse)');
+const installed = matchMedia('(display-mode: standalone)');
 
 let toastTimer;
 function toast(msg) {
@@ -539,6 +540,7 @@ const apps = () => [
   { name: 'Nueva carpeta', art: 'new-folder', run: () => { folder = padDir; $('new-dir').click(); } },
   { name: 'Cuenta', art: 'account', run: () => openAccount() },
   { name: 'Ajustes', art: 'settings', run: openLook },
+  ...(installed.matches || navigator.standalone ? [] : [{ name: 'Instalar app', art: 'install', run: act(openInstall) }]),
   { name: 'Salir', art: 'exit', run: () => $('logout').click() },
 ];
 
@@ -740,7 +742,7 @@ window.visualViewport?.addEventListener('resize', viewport);
 
 /* ---------- Inicio ---------- */
 let running = false;
-function showLogin() { running = false; app.hidden = true; $('offline').hidden = true; $('login').hidden = false; }
+function showLogin() { running = false; $('asleep').hidden = true; app.hidden = true; $('offline').hidden = true; $('login').hidden = false; }
 
 function clock() {
   const now = new Date();
@@ -775,6 +777,31 @@ for (const d of document.querySelectorAll('.panel')) {
     const r = d.getBoundingClientRect();
     if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
   });
+}
+
+/* ---------- Instalar como app ---------- */
+async function openInstall() {
+  if (window.installer) { const e = window.installer; window.installer = null; await e.prompt(); return; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const step = (title, text, ...more) => el('div', { className: 'step' }, el('b', { textContent: title }), el('p', { textContent: text }), ...more);
+  let steps;
+  if (!isSecureContext) steps = [step('Hace falta una dirección https', 'Los navegadores sólo instalan páginas seguras. Entrá con la dirección https de Tailscale; los pasos están en el README.')];
+  else if (ios) {
+    const copy = el('button', { className: 'big', textContent: 'Copiar clave' });
+    copy.onclick = act(async () => {
+      // Safari exige que el portapapeles se pida dentro del toque.
+      const text = api('POST', 'key', {}).then((r) => new Blob([r.key], { type: 'text/plain' }));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+      copy.textContent = 'Clave copiada';
+    });
+    steps = [
+      step('1. Copiá tu clave', 'En iPhone la app no comparte la sesión con Safari: te la pide una sola vez.', copy),
+      step('2. Agregala al inicio', 'Tocá Compartir y después “Agregar a inicio”.'),
+      step('3. Abrí Puente desde el ícono', 'Pegá la clave y listo.'),
+    ];
+  } else steps = [step('Desde el menú del navegador', 'Elegí “Instalar app” o “Agregar a la pantalla principal”. Si no aparece, puede que ya esté instalada o que el navegador no lo permita: probá con Chrome o Edge.')];
+  $('install-body').replaceChildren(el('div', { className: 'steps' }, ...steps));
+  $('install').showModal();
 }
 
 /* ---------- Cuenta de Claude ---------- */
@@ -955,4 +982,24 @@ if (fromLink) {
   history.replaceState(null, '', '/');
   await api('POST', 'login', { key: fromLink }).catch((e) => { $('login-error').textContent = e.message; });
 }
-await start().catch((e) => { showLogin(); if (e.status !== 401) $('login-error').textContent = e.message; });
+/** Abre la app; si la computadora está apagada, espera a que vuelva. */
+async function boot() {
+  try { await start(); $('asleep').hidden = true; }
+  catch (e) {
+    if (e.status === 401) return showLogin();
+    if (e.status !== 0 && !(e.status >= 502)) { showLogin(); $('login-error').textContent = e.message; return; }
+    app.hidden = true;
+    $('asleep').hidden = false;
+    setTimeout(boot, 3000);
+  }
+}
+await boot();
+
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').then(async () => {
+    // La primera visita todavía no pasó por el service worker: guarda lo que ya se cargó.
+    const urls = performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/api/')).map((u) => u.pathname);
+    const cache = await caches.open('puente');
+    await Promise.allSettled([...new Set(['/', '/app.js', '/icon.svg', '/icons.svg', ...urls])].map((u) => cache.add(u)));
+  }).catch(() => {});
+}
