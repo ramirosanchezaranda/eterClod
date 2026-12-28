@@ -8,22 +8,15 @@ import { WebSocketServer } from 'ws';
 import * as files from './files.mjs';
 import { Terminals, agents } from './terminals.mjs';
 import { Account } from './account.mjs';
+import { VENDOR } from './vendor.mjs';
 
 const { HttpError } = files;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, 'public');
 const MODULES = path.join(HERE, 'node_modules');
-const VENDOR = {
-  '/vendor/xterm.js': '@xterm/xterm/lib/xterm.js',
-  '/vendor/xterm.css': '@xterm/xterm/css/xterm.css',
-  '/vendor/fit.js': '@xterm/addon-fit/lib/addon-fit.js',
-  '/vendor/sans.woff2': '@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2',
-  '/vendor/mono.woff2': '@fontsource-variable/commit-mono/files/commit-mono-latin-wght-normal.woff2',
-  '/vendor/links.js': '@xterm/addon-web-links/lib/addon-web-links.js',
-};
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
 };
 const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -55,18 +48,24 @@ async function body(req) {
   throw new HttpError(400, 'Pedido inválido');
 }
 
-export function createApp({ root, key }) {
+/** `web`: origen de la interfaz publicada (Vercel), que se conecta desde otro dominio. */
+export function createApp({ root, key, web }) {
   const terms = new Terminals(root);
   const account = new Account();
   // La cookie deriva de la clave: cambiar la clave cierra todas las sesiones.
-  const session = crypto.createHmac('sha256', key).update('puente-session').digest('base64url');
+  const session = crypto.createHmac('sha256', key).update('eterclod-session').digest('base64url');
 
   const loggedIn = (req) => {
-    const m = /(?:^|;\s*)puente=([^;]+)/.exec(req.headers.cookie || '');
+    // La cookie sirve en la propia página. La web usa un token, porque los navegadores bloquean cookies de otro dominio.
+    const m = /(?:^|;\s*)eterclod=([^;]+)/.exec(req.headers.cookie || '')
+      ?? /^Bearer (.+)$/.exec(req.headers.authorization || '')
+      ?? /^eterclod, ?t\.([\w-]+)$/.exec(req.headers['sec-websocket-protocol'] || '');
     return Boolean(m) && same(m[1], session);
   };
+  const fromWeb = (req) => Boolean(web) && req.headers.origin === web;
   // Impide que otra página abierta en tu navegador use tu sesión (CSRF y WebSocket ajeno).
-  const sameOrigin = (req) => {
+  const trusted = (req) => {
+    if (fromWeb(req)) return true;
     try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
   };
 
@@ -88,6 +87,9 @@ export function createApp({ root, key }) {
       if (!t) throw new HttpError(400, 'Ese agente no está instalado');
       return t;
     },
+    // Para pasar la clave a la app instalada en iPhone, que no comparte la sesión con Safari.
+    // No da más poder: con sesión ya hay una terminal que puede leerla.
+    'POST /api/key': () => ({ key }),
     'GET /api/account': () => account.status(),
     'POST /api/account/login': (_, b) => account.start(b.kind),
     'POST /api/account/code': (_, b) => account.code(b.code),
@@ -109,7 +111,7 @@ export function createApp({ root, key }) {
     if (!stream) { res.writeHead(404, HEADERS).end(); return; }
     stream.once('open', () => {
       // Comprimido: por el celular se nota.
-      const gzip = type !== TYPES['.woff2'] && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      const gzip = !/^(font|image\/png)/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       res.writeHead(200, { ...HEADERS, 'Content-Type': type, Vary: 'Accept-Encoding', ...(gzip && { 'Content-Encoding': 'gzip' }) });
       if (gzip) stream.pipe(zlib.createGzip()).pipe(res); else stream.pipe(res);
     });
@@ -117,6 +119,17 @@ export function createApp({ root, key }) {
   }
 
   const server = http.createServer(async (req, res) => {
+    if (fromWeb(req)) {
+      res.setHeader('Access-Control-Allow-Origin', web);
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, fromWeb(req) ? {
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'authorization',
+        'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Max-Age': '600',
+      } : {}).end();
+      return;
+    }
     const send = (status, data, extra) => {
       res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...extra });
       res.end(JSON.stringify(data ?? {}));
@@ -128,16 +141,17 @@ export function createApp({ root, key }) {
         if (req.method !== 'GET') throw new HttpError(405, 'Método no permitido');
         return serveStatic(req, res, pathname);
       }
-      if (req.method !== 'GET' && !sameOrigin(req)) throw new HttpError(403, 'Origen no permitido');
+      if (req.method !== 'GET' && !trusted(req)) throw new HttpError(403, 'Origen no permitido');
       if (pathname === '/api/login' && req.method === 'POST') {
         const b = await body(req);
         if (!same(b.key ?? '', key)) throw new HttpError(401, 'La clave no es correcta');
+        if (fromWeb(req)) return send(200, { token: session });
         const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-        return send(200, {}, { 'Set-Cookie': `puente=${session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${secure}` });
+        return send(200, {}, { 'Set-Cookie': `eterclod=${session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${secure}` });
       }
       if (!loggedIn(req)) throw new HttpError(401, 'Hace falta la clave');
       if (pathname === '/api/logout' && req.method === 'POST') {
-        return send(200, {}, { 'Set-Cookie': 'puente=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' });
+        return send(200, {}, { 'Set-Cookie': 'eterclod=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' });
       }
       const handler = api[`${req.method} ${pathname}`];
       if (!handler) throw new HttpError(404, 'No existe');
@@ -155,7 +169,7 @@ export function createApp({ root, key }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     const m = /^\/ws\/term\/(\d+)$/.exec(req.url);
-    if (!m || !sameOrigin(req) || !loggedIn(req)) {
+    if (!m || !trusted(req) || !loggedIn(req)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }

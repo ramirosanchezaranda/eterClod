@@ -3,7 +3,7 @@ import { HttpError } from './files.mjs';
 import { agents } from './terminals.mjs';
 
 // El ingreso lo hace el comando oficial (`claude auth`), que también guarda las credenciales.
-// Puente sólo muestra su enlace y le pasa el código; no lo guarda ni lo registra.
+// eterClod sólo muestra su enlace y le pasa el código; no lo guarda ni lo registra.
 const LOGIN_LIMIT = 10 * 60_000;
 const run = (args) => spawn('claude', ['auth', ...args], { shell: process.platform === 'win32', stdio: 'pipe', windowsHide: true });
 const str = (v) => (typeof v === 'string' && v ? v.slice(0, 200) : null);

@@ -1,17 +1,18 @@
 {
-  "name": "puente",
+  "name": "eterclod",
   "version": "0.1.0",
   "private": true,
   "description": "Mini IDE web para manejar tu computadora (archivos, terminal y agentes) desde el celular u otra PC",
   "type": "module",
   "bin": {
-    "puente": "server.mjs"
+    "eterclod": "server.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "start": "node server.mjs",
+    "build": "node build-web.mjs",
     "test": "node --test test/app.test.mjs test/account.test.mjs"
   },
   "dependencies": {

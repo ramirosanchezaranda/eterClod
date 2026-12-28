@@ -12,7 +12,7 @@ test('sólo acepta enlaces de ingreso de Anthropic', () => {
 });
 
 test('ingresar, código equivocado, conectar y salir', { skip: process.platform === 'win32' }, async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'puente-claude-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'eterclod-claude-'));
   const old = process.env.PATH;
   await fs.copyFile(new URL('./fake-claude.mjs', import.meta.url), path.join(dir, 'claude'));
   await fs.chmod(path.join(dir, 'claude'), 0o755);
