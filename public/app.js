@@ -4,6 +4,34 @@ const phone = matchMedia('(max-width: 760px)');
 const touch = matchMedia('(pointer: coarse)');
 const installed = matchMedia('(display-mode: standalone)');
 
+// En la web publicada (Vercel) la interfaz se conecta a tu computadora; servida por eterClod, es la misma dirección.
+const hosted = Boolean(document.querySelector('meta[name=eterclod-web]'));
+let pc = null;                    // { url, token }
+if (hosted) try { pc = JSON.parse(localStorage.pc ?? 'null'); } catch {}
+function savePc(v) { pc = v; try { localStorage.pc = JSON.stringify(v); } catch {} }
+
+/** Entiende el enlace del QR, el enlace directo de la computadora o la clave sola. */
+function readLink(text) {
+  const [, before, hash] = /^([^#]*)#(.*)$/.exec(text) ?? [];
+  if (hash === undefined) return { url: pc?.url, key: text };
+  const p = new URLSearchParams(hash);
+  try {
+    const u = new URL(p.get('pc') ?? before);
+    if (u.protocol === 'https:' || u.hostname === 'localhost') return { url: u.origin, key: p.get('key') };
+  } catch {}
+  return {};
+}
+async function connectPc(text) {
+  const { url, key } = readLink(text);
+  if (!url || !key) throw new Error('Pegá el enlace completo que muestra eterClod en tu computadora.');
+  // Un enlace ajeno podría llevarte a la computadora de otra persona.
+  if (url !== pc?.url && !await ask({ title: '¿Conectar con esta computadora?', text: new URL(url).host + '. Seguí sólo si es la tuya: ahí van a parar los comandos y archivos que escribas.', yes: 'Conectar' })) return false;
+  const old = pc;
+  pc = { url, token: null };
+  try { savePc({ url, token: (await api('POST', 'login', { key })).token }); } catch (e) { pc = old; throw e; }
+  return true;
+}
+
 let toastTimer;
 function toast(msg) {
   $('toast').textContent = msg;
@@ -53,7 +81,7 @@ $('ask-no').onclick = () => $('ask').close();
 async function api(method, url, data) {
   let res;
   try {
-    res = await fetch('/api/' + url, { method, body: data && JSON.stringify(data) });
+    res = await fetch((pc?.url ?? '') + '/api/' + url, { method, body: data && JSON.stringify(data), headers: pc?.token ? { Authorization: 'Bearer ' + pc.token } : {} });
   } catch {
     online(false);
     throw Object.assign(new Error('No hay conexión con la computadora'), { status: 0 });
@@ -320,7 +348,7 @@ function light(t) {
 
 function connect(t) {
   clearTimeout(t.retry);
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/term/${t.id}`);
+  const ws = new WebSocket((pc?.url ?? location.origin).replace(/^http/, 'ws') + '/ws/term/' + t.id, pc ? ['eterclod', 't.' + pc.token] : []);
   t.ws = ws;
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
@@ -787,17 +815,17 @@ async function openInstall() {
   let steps;
   if (!isSecureContext) steps = [step('Hace falta una dirección https', 'Los navegadores sólo instalan páginas seguras. Entrá con la dirección https de Tailscale; los pasos están en el README.')];
   else if (ios) {
-    const copy = el('button', { className: 'big', textContent: 'Copiar clave' });
+    const copy = el('button', { className: 'big', textContent: hosted ? 'Copiar enlace' : 'Copiar clave' });
     copy.onclick = act(async () => {
       // Safari exige que el portapapeles se pida dentro del toque.
-      const text = api('POST', 'key', {}).then((r) => new Blob([r.key], { type: 'text/plain' }));
+      const text = api('POST', 'key', {}).then((r) => new Blob([hosted ? `${location.origin}/#pc=${encodeURIComponent(pc.url)}&key=${r.key}` : r.key], { type: 'text/plain' }));
       await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
-      copy.textContent = 'Clave copiada';
+      copy.textContent = 'Copiado';
     });
     steps = [
-      step('1. Copiá tu clave', 'En iPhone la app no comparte la sesión con Safari: te la pide una sola vez.', copy),
+      step(hosted ? '1. Copiá el enlace de tu computadora' : '1. Copiá tu clave', 'En iPhone la app no comparte la sesión con Safari: te lo pide una sola vez.', copy),
       step('2. Agregala al inicio', 'Tocá Compartir y después “Agregar a inicio”.'),
-      step('3. Abrí Puente desde el ícono', 'Pegá la clave y listo.'),
+      step('3. Abrí eterClod desde el ícono', 'Pegá lo que copiaste y listo.'),
     ];
   } else steps = [step('Desde el menú del navegador', 'Elegí “Instalar app” o “Agregar a la pantalla principal”. Si no aparece, puede que ya esté instalada o que el navegador no lo permita: probá con Chrome o Edge.')];
   $('install-body').replaceChildren(el('div', { className: 'steps' }, ...steps));
@@ -853,7 +881,7 @@ const drawAccount = (...kids) => $('account-body').replaceChildren(el('div', { c
 function accountHome() {
   if (!account) return drawAccount(hero('Consultando tu cuenta', 'Le preguntamos a Claude Code en tu computadora.'));
   if (!account.installed) {
-    return drawAccount(hero('Falta instalar Claude Code', 'Instalalo en la computadora donde corre Puente y volvé a intentar.'),
+    return drawAccount(hero('Falta instalar Claude Code', 'Instalalo en la computadora donde corre eterClod y volvé a intentar.'),
       el('a', { className: 'big main', href: 'https://code.claude.com/docs/en/setup', target: '_blank', rel: 'noopener', textContent: 'Ver cómo instalarlo' }),
       doButton('Ya lo instalé', false, async () => { await loadAccount(); accountHome(); }));
   }
@@ -929,7 +957,7 @@ async function start() {
   app.hidden = false;
   $('root').textContent = state.root;
   $('root').title = state.path;
-  document.title = state.root + ' en Puente';
+  document.title = state.root + ' en eterClod';
   $('search-text').placeholder = 'Buscar en ' + state.root;
   agentList = state.agents;
   $('menu').replaceChildren(...[...agentList, { id: 'terminal', name: 'Terminal' }].map((a) => {
@@ -965,25 +993,43 @@ $('login').onsubmit = async (e) => {
   e.preventDefault();
   $('login-error').textContent = '';
   $('login').classList.remove('wrong');
-  try { await api('POST', 'login', { key: $('key').value.trim() }); $('key').value = ''; await start(); }
+  const text = $('key').value.trim();
+  try {
+    if (!hosted) await api('POST', 'login', { key: text });
+    else if (!await connectPc(text)) return;
+    $('key').value = '';
+    await start();
+  }
   catch (err) { $('login-error').textContent = err.message; $('login').classList.add('wrong'); $('key').select(); }
 };
 $('logout').onclick = act(async () => {
   if (!await leaveFile()) return;
   file = null;
-  await api('POST', 'logout');
+  if (hosted) savePc({ url: pc.url, token: null });
+  else await api('POST', 'logout');
   location.reload();
 });
 
 await Promise.race([document.fonts.load('13px Commit'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
 
+if (hosted) {
+  $('key').placeholder = 'Enlace de tu computadora';
+  $('key').setAttribute('aria-label', 'Enlace de tu computadora');
+  $('key').autocomplete = 'off';
+  $('login-hint').textContent = 'Iniciá eterClod en tu computadora y escaneá el QR, o pegá acá el enlace que muestra.';
+  $('other-pc').hidden = false;
+  $('other-pc').onclick = () => { savePc(null); location.reload(); };
+}
 const fromLink = /^#key=(.+)$/.exec(location.hash)?.[1];
-if (fromLink) {
-  history.replaceState(null, '', '/');
+const fromQr = hosted && /^#pc=/.test(location.hash) ? location.href : null;
+if (fromLink || fromQr) history.replaceState(null, '', '/');
+if (fromQr) await connectPc(fromQr).catch((e) => { $('login-error').textContent = e.message; });
+else if (fromLink && !hosted) {
   await api('POST', 'login', { key: fromLink }).catch((e) => { $('login-error').textContent = e.message; });
 }
 /** Abre la app; si la computadora está apagada, espera a que vuelva. */
 async function boot() {
+  if (hosted && !pc?.token) return showLogin();
   try { await start(); $('asleep').hidden = true; }
   catch (e) {
     if (e.status === 401) return showLogin();
@@ -999,7 +1045,7 @@ if ('serviceWorker' in navigator && isSecureContext) {
   navigator.serviceWorker.register('/sw.js').then(async () => {
     // La primera visita todavía no pasó por el service worker: guarda lo que ya se cargó.
     const urls = performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/api/')).map((u) => u.pathname);
-    const cache = await caches.open('puente');
+    const cache = await caches.open('eterclod');
     await Promise.allSettled([...new Set(['/', '/app.js', '/icon.svg', '/icons.svg', ...urls])].map((u) => cache.add(u)));
   }).catch(() => {});
 }

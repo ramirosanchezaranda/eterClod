@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Puente",
-  "short_name": "Puente",
+  "name": "eterClod",
+  "short_name": "eterClod",
   "description": "Claude Code, tus archivos y la terminal de tu computadora.",
   "lang": "es",
   "start_url": "/",

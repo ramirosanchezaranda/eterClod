@@ -7,10 +7,12 @@ import { parseArgs } from 'node:util';
 import qr from 'qrcode-terminal';
 import { createApp } from './app.mjs';
 
+const WEB = 'https://eterclod.vercel.app';
 const HELP = `Uso: node server.mjs [carpeta] [opciones]
 
   --port <n>       Puerto (7777)
   --url <https://> Dirección pública de tu túnel; muestra un QR para el celular
+  --web <https://> Dirección de la interfaz publicada (${WEB})
   --new-key        Genera otra clave y cierra las sesiones de todos los dispositivos
   --host <ip>      Escuchar en otra interfaz (127.0.0.1). Sin HTTPS la clave viaja sin cifrar`;
 
@@ -20,7 +22,7 @@ try {
     allowPositionals: true,
     options: {
       port: { type: 'string', default: '7777' }, host: { type: 'string', default: '127.0.0.1' },
-      url: { type: 'string' }, 'new-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      url: { type: 'string' }, web: { type: 'string', default: WEB }, 'new-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
 } catch (e) { console.error(e.message + '\n\n' + HELP); process.exit(1); }
@@ -33,7 +35,7 @@ if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
   process.exit(1);
 }
 
-const keyFile = path.join(os.homedir(), '.puente', 'key');
+const keyFile = path.join(os.homedir(), '.eterclod', 'key');
 let key = !values['new-key'] && fs.existsSync(keyFile) ? fs.readFileSync(keyFile, 'utf8').trim() : '';
 if (!key) {
   key = crypto.randomBytes(16).toString('base64url');
@@ -41,7 +43,13 @@ if (!key) {
   fs.writeFileSync(keyFile, key, { mode: 0o600 });
 }
 
-const app = createApp({ root, key });
+let web, tunnel;
+try {
+  web = new URL(values.web).origin;
+  tunnel = values.url && new URL(values.url).origin;
+} catch { console.error('--url y --web tienen que ser direcciones completas, con https://'); process.exit(1); }
+
+const app = createApp({ root, key, web });
 app.server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `El puerto ${values.port} está ocupado. Probá con --port 7778` : e.message);
   process.exit(1);
@@ -49,10 +57,11 @@ app.server.on('error', (e) => {
 app.server.listen(Number(values.port), values.host, () => {
   // La clave va después del #: el navegador no la manda al túnel ni queda en sus logs.
   const link = (base) => `${base.replace(/\/+$/, '')}/#key=${key}`;
-  console.log(`\nPuente abierto en ${root}\n\nEn esta computadora:\n  ${link(`http://localhost:${values.port}`)}`);
-  if (values.url) {
-    console.log(`\nDesde el celular u otra PC:\n  ${link(values.url)}\n`);
-    qr.generate(link(values.url), { small: true });
+  console.log(`\neterClod abierto en ${root}\n\nEn esta computadora:\n  ${link(`http://localhost:${values.port}`)}`);
+  if (tunnel) {
+    const remote = `${web}/#pc=${encodeURIComponent(tunnel)}&key=${key}`;
+    console.log(`\nDesde el celular u otra PC:\n  ${remote}\n\nO sin pasar por la web:\n  ${link(tunnel)}\n`);
+    qr.generate(remote, { small: true });
   }
   if (!['127.0.0.1', 'localhost', '::1'].includes(values.host)) {
     console.log('\nAtención: sin HTTPS, cualquiera en tu red podría leer la clave.');

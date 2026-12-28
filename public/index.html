@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0a1730">
-<title>Puente</title>
+<title>eterClod</title>
 <link rel="icon" href="/icon.svg">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/pwa/apple.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Puente">
+<meta name="apple-mobile-web-app-title" content="eterClod">
 <link rel="preload" href="/vendor/sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/vendor/cm/lib/codemirror.css">
@@ -25,21 +25,22 @@
   <div class="clock" aria-hidden="true"><span id="date"></span><b id="time"></b></div>
   <div class="unlock">
     <img src="/icon.svg" alt="" width="84" height="84">
-    <h1>Puente</h1>
+    <h1>eterClod</h1>
     <div class="field">
       <input id="key" type="password" autocomplete="current-password" placeholder="Clave" aria-label="Clave" required>
       <button aria-label="Entrar"><svg><use href="/icons.svg#arrow-right"/></svg></button>
     </div>
     <p id="login-error" role="alert"></p>
-    <p class="hint">La clave aparece en la ventana donde iniciaste Puente.</p>
+    <p class="hint" id="login-hint">La clave aparece en la ventana donde iniciaste eterClod.</p>
   </div>
 </form>
 
 <div id="asleep" role="status" hidden>
   <img src="/icon.svg" alt="" width="84" height="84">
   <h1>Tu computadora no responde</h1>
-  <p>Fijate que esté prendida, sin suspender y con Puente abierto. Si usás Tailscale, activalo en este dispositivo.</p>
+  <p>Fijate que esté prendida, sin suspender y con eterClod abierto. Si usás Tailscale, activalo en este dispositivo. Si el navegador pide permiso para la red local, aceptalo.</p>
   <p class="trying">Reintentando…</p>
+  <button id="other-pc" hidden>Conectar otra computadora</button>
 </div>
 
 <div id="app" data-view="home" hidden>
@@ -152,7 +153,7 @@
 </dialog>
 
 <dialog id="install" class="panel" aria-labelledby="install-title">
-  <header><h2 id="install-title" tabindex="-1" autofocus>Instalar Puente</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
+  <header><h2 id="install-title" tabindex="-1" autofocus>Instalar eterClod</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
   <div class="scroll" id="install-body"></div>
 </dialog>
 

@@ -1,6 +1,6 @@
 // Guarda sólo la interfaz, para que la app abra aunque la computadora esté apagada.
 // Los archivos, la cuenta y la terminal (/api y /ws) nunca pasan por acá.
-const CACHE = 'puente';
+const CACHE = 'eterclod';
 const WAIT = 4000;
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -23,7 +23,7 @@ async function fresh(e) {
   const slow = new Promise((r) => setTimeout(r, WAIT));
   try {
     const res = await Promise.race([net, slow]);
-    // Un túnel con Puente apagado contesta 502.
+    // Un túnel con eterClod apagado contesta 502.
     if (res && res.status < 500) return res;
     return (await saved()) ?? res ?? (await net);
   } catch {
