@@ -237,6 +237,7 @@ section, aside { min-width: 0; min-height: 0; display: flex; flex-direction: col
 @keyframes hop { 30% { transform: translateY(-20px); } 60% { transform: none; } 78% { transform: translateY(-7px); } }
 #dock .phone { display: none; }
 
+#key.code { font: 600 19px var(--mono); letter-spacing: .08em; text-align: center; text-transform: uppercase; } #key.code::placeholder { font: 500 15px var(--sans); letter-spacing: 0; text-transform: none; }
 /* La computadora no contesta */
 #asleep { position: fixed; inset: 0; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; text-align: center; color: var(--text); } #asleep h1 { font-size: 24px; font-weight: 700; } #asleep p { max-width: 40ch; text-wrap: balance; font-weight: 540; } #asleep .trying { margin-top: 8px; }
 /* Paneles: Ajustes, Cuenta e Instalar */

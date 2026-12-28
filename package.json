@@ -13,7 +13,7 @@
   "scripts": {
     "start": "node server.mjs",
     "build": "node build-web.mjs",
-    "test": "node --test test/app.test.mjs test/account.test.mjs"
+    "test": "node --test test/app.test.mjs test/account.test.mjs test/remote.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/commit-mono": "^6.0.0",

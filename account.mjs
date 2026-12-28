@@ -5,7 +5,10 @@ import { agents } from './terminals.mjs';
 // El ingreso lo hace el comando oficial (`claude auth`), que también guarda las credenciales.
 // eterClod sólo muestra su enlace y le pasa el código; no lo guarda ni lo registra.
 const LOGIN_LIMIT = 10 * 60_000;
-const run = (args) => spawn('claude', ['auth', ...args], { shell: process.platform === 'win32', stdio: 'pipe', windowsHide: true });
+// En Windows `claude` es un .cmd y necesita el shell. Los argumentos son siempre fijos.
+const run = (args) => (process.platform === 'win32'
+  ? spawn(['claude', 'auth', ...args].join(' '), { shell: true, stdio: 'pipe', windowsHide: true })
+  : spawn('claude', ['auth', ...args], { stdio: 'pipe' }));
 const str = (v) => (typeof v === 'string' && v ? v.slice(0, 200) : null);
 
 function collect(args, ms = 15_000) {
