@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0a1730">
+<title>Puente</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/vendor/sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/vendor/cm/lib/codemirror.css">
+<link rel="stylesheet" href="/style.css">
+<script src="/look.js"></script>
+</head>
+<body>
+<div id="wall" aria-hidden="true"><i class="day"></i><i class="night"></i><b></b></div>
+
+<form id="login" hidden>
+  <div class="clock" aria-hidden="true"><span id="date"></span><b id="time"></b></div>
+  <div class="unlock">
+    <img src="/icon.svg" alt="" width="84" height="84">
+    <h1>Puente</h1>
+    <div class="field">
+      <input id="key" type="password" autocomplete="current-password" placeholder="Clave" aria-label="Clave" required>
+      <button aria-label="Entrar"><svg><use href="/icons.svg#arrow-right"/></svg></button>
+    </div>
+    <p id="login-error" role="alert"></p>
+    <p class="hint">La clave aparece en la ventana donde iniciaste Puente.</p>
+  </div>
+</form>
+
+<div id="app" data-view="home" hidden>
+  <aside id="files" class="glass" aria-label="Archivos">
+    <div class="brand">
+      <div><strong id="root"></strong><span id="link" role="status"></span></div>
+      <button id="new-file" class="icon" title="Nuevo archivo" aria-label="Nuevo archivo"><svg><use href="/icons.svg#file-plus"/></svg></button>
+      <button id="new-dir" class="icon" title="Nueva carpeta" aria-label="Nueva carpeta"><svg><use href="/icons.svg#folder-plus"/></svg></button>
+    </div>
+    <div id="tree"></div>
+    <div class="foot">
+      <button id="me" aria-label="Cuenta de Claude"><span class="face"></span><span><b id="me-name"></b><small id="me-plan"></small></span></button>
+      <button id="open-look" class="icon" title="Ajustes" aria-label="Ajustes"><svg><use href="/icons.svg#sliders"/></svg></button>
+      <button id="logout" class="icon" title="Salir" aria-label="Salir"><svg><use href="/icons.svg#exit"/></svg></button>
+    </div>
+  </aside>
+
+  <main>
+    <section id="editor" class="card" aria-label="Editor">
+      <div class="bar">
+        <div class="lights">
+          <button id="ed-red" class="red" title="Cerrar archivo" aria-label="Cerrar archivo"></button>
+          <button id="ed-yellow" class="yellow" title="Ocultar editor" aria-label="Ocultar editor"></button>
+          <button id="ed-green" class="green" title="Agrandar editor" aria-label="Agrandar editor"></button>
+        </div>
+        <span id="file-icon"></span>
+        <span id="file-name"></span>
+        <button id="rename" class="icon" title="Renombrar" aria-label="Renombrar"><svg><use href="/icons.svg#pencil"/></svg></button>
+        <button id="delete" class="icon" title="Borrar" aria-label="Borrar"><svg><use href="/icons.svg#trash"/></svg></button>
+        <button id="save" class="main" disabled>Guardar</button>
+        <button id="close-file" class="icon" title="Cerrar archivo" aria-label="Cerrar archivo"><svg><use href="/icons.svg#x"/></svg></button>
+      </div>
+      <div id="conflict" role="alert" hidden>
+        <svg><use href="/icons.svg#warn"/></svg>
+        <span>El archivo cambió en la computadora y tenés cambios sin guardar.</span>
+        <button id="take-theirs">Usar el de la computadora</button>
+        <button id="keep-mine">Guardar el mío</button>
+      </div>
+      <div id="code"></div>
+      <div id="no-file"><p>Elegí un archivo para verlo o editarlo.</p><button data-go="files">Ver archivos</button></div>
+    </section>
+
+    <div id="split" role="separator" aria-orientation="horizontal" aria-label="Alto de la terminal"></div>
+
+    <section id="term" class="card" aria-label="Terminal">
+      <div class="bar">
+        <div class="lights">
+          <button id="tm-red" class="red" title="Cerrar terminal" aria-label="Cerrar terminal"></button>
+          <button id="tm-yellow" class="yellow" title="Ocultar terminal" aria-label="Ocultar terminal"></button>
+          <button id="tm-green" class="green" title="Agrandar terminal" aria-label="Agrandar terminal"></button>
+        </div>
+        <div id="tabs"></div>
+        <button id="add-term" class="icon" title="Abrir otro" aria-label="Abrir un agente o una terminal" popovertarget="menu"><svg><use href="/icons.svg#plus"/></svg></button>
+      </div>
+      <div id="screens"></div>
+      <div id="keys" hidden></div>
+      <form id="say" hidden>
+        <textarea id="say-text" rows="1" placeholder="Escribí un mensaje" aria-label="Mensaje para la terminal"></textarea>
+        <button aria-label="Enviar"><svg><use href="/icons.svg#arrow-up"/></svg></button>
+      </form>
+    </section>
+
+  </main>
+
+  <section id="home" aria-label="Inicio">
+    <label id="search" class="glass"><svg><use href="/icons.svg#search"/></svg><input id="search-text" type="search" placeholder="Buscar" aria-label="Buscar en el proyecto" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <button id="pad-back" hidden><svg><use href="/icons.svg#caret"/></svg><span></span></button>
+    <div id="pad"></div>
+    <p id="pad-empty" hidden></p>
+  </section>
+
+  <nav id="dock" aria-label="Dock"></nav>
+</div>
+
+<div id="offline" class="glass" role="alert" hidden><svg><use href="/icons.svg#offline"/></svg>Sin conexión. Reintentando…</div>
+<div id="menu" class="glass" popover></div>
+<dialog id="look" class="panel" aria-labelledby="look-title">
+  <header><h2 id="look-title" tabindex="-1" autofocus>Ajustes</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
+  <div class="scroll">
+    <button id="look-me" class="group who"><span class="face"></span><span><b></b><small></small></span><svg><use href="/icons.svg#caret"/></svg></button>
+    <h3 id="l-tone">Paisaje</h3>
+    <div class="group tones" role="group" aria-labelledby="l-tone" data-pref="tone">
+      <button value="puente"><i data-tone="puente"></i>Original</button>
+      <button value="oceano"><i data-tone="oceano"></i>Océano</button>
+      <button value="bosque"><i data-tone="bosque"></i>Bosque</button>
+      <button value="lavanda"><i data-tone="lavanda"></i>Lavanda</button>
+      <button value="cerezo"><i data-tone="cerezo"></i>Cerezo</button>
+      <button value="grafito"><i data-tone="grafito"></i>Grafito</button>
+    </div>
+    <h3>Colores</h3>
+    <div class="group">
+    <div class="row"><span id="l-mode">Tema</span><div class="segments" role="group" aria-labelledby="l-mode" data-pref="mode"><button value="light">Claro</button><button value="auto">Auto</button><button value="dark">Oscuro</button></div></div>
+    <div class="row"><span id="l-accent">Acento</span><div class="dots" role="group" aria-labelledby="l-accent" data-pref="accent"><button value="auto" data-accent="auto" title="Del paisaje" aria-label="Del paisaje"></button><button value="naranja" data-accent="naranja" title="Naranja" aria-label="Naranja"></button><button value="ambar" data-accent="ambar" title="Ámbar" aria-label="Ámbar"></button><button value="verde" data-accent="verde" title="Verde" aria-label="Verde"></button><button value="turquesa" data-accent="turquesa" title="Turquesa" aria-label="Turquesa"></button><button value="azul" data-accent="azul" title="Azul" aria-label="Azul"></button><button value="violeta" data-accent="violeta" title="Violeta" aria-label="Violeta"></button><button value="rosa" data-accent="rosa" title="Rosa" aria-label="Rosa"></button><button value="grafito" data-accent="grafito" title="Grafito" aria-label="Grafito"></button></div></div>
+    <div class="row"><span id="l-contrast">Contraste</span><div class="segments" role="group" aria-labelledby="l-contrast" data-pref="contrast"><button value="soft">Suave</button><button value="normal">Normal</button><button value="high">Alto</button></div></div>
+    </div>
+    <h3>Ventanas</h3>
+    <div class="group">
+    <div class="row"><span id="l-material">Material</span><div class="segments" role="group" aria-labelledby="l-material" data-pref="material"><button value="glass">Vidrio</button><button value="frost">Esmerilado</button><button value="solid">Sólido</button></div></div>
+    <div class="row"><span>Tamaño del código</span><div class="stepper"><button id="code-less" aria-label="Achicar el código">−</button><output id="code-size"></output><button id="code-more" aria-label="Agrandar el código">+</button></div></div>
+    <label class="row wide"><span>Agrandar el Dock al pasar el mouse</span><input id="magnify" type="checkbox" class="switch"></label>
+    </div>
+    <button id="look-reset">Volver a los valores originales</button>
+    <p class="note">Se guarda en este dispositivo.</p>
+  </div>
+</dialog>
+
+<dialog id="account" class="panel" aria-labelledby="account-title">
+  <header><h2 id="account-title" tabindex="-1" autofocus>Cuenta de Claude</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
+  <div class="scroll" id="account-body"></div>
+</dialog>
+
+<dialog id="ask" aria-labelledby="ask-title">
+  <form method="dialog">
+    <img src="/icon.svg" alt="" width="56" height="56">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <input id="ask-input" aria-labelledby="ask-title" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="choices"><button id="ask-no" type="button">Cancelar</button><button id="ask-yes" value="yes"></button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/fit.js"></script>
+<script src="/vendor/links.js"></script>
+<script src="/vendor/cm/lib/codemirror.js"></script>
+<script src="/vendor/cm/mode/meta.js"></script>
+<script src="/vendor/cm/addon/mode/loadmode.js"></script>
+<script src="/vendor/cm/addon/mode/simple.js"></script>
+<script src="/vendor/cm/addon/mode/overlay.js"></script>
+<script src="/vendor/cm/addon/mode/multiplex.js"></script>
+<script src="/vendor/cm/addon/dialog/dialog.js"></script>
+<script src="/vendor/cm/addon/search/searchcursor.js"></script>
+<script src="/vendor/cm/addon/search/search.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
