@@ -98,6 +98,22 @@ export function createApp({ root, key, web }) {
     'DELETE /api/terms': (q) => { terms.close(q.get('id')); },
   };
 
+  /** Atiende un pedido y convierte los errores en algo que se pueda mostrar. */
+  async function run(name, query, b) {
+    try {
+      const handler = Object.hasOwn(api, name) && api[name];
+      if (!handler) throw new HttpError(404, 'No existe');
+      return { status: 200, data: (await handler(query, b)) ?? {} };
+    } catch (e) { return failure(e); }
+  }
+  function failure(e) {
+    const [status, message] = e instanceof HttpError ? [e.status, e.message]
+      : e instanceof URIError ? [400, 'Ruta inválida']
+      : FS_ERRORS[e.code] ?? [500, 'Falló en la computadora: ' + e.message];
+    if (status === 500) console.error(e);
+    return { status, data: { error: message } };
+  }
+
   function serveStatic(req, res, pathname) {
     let file;
     if (VENDOR[pathname]) file = path.join(MODULES, VENDOR[pathname]);
@@ -153,16 +169,12 @@ export function createApp({ root, key, web }) {
       if (pathname === '/api/logout' && req.method === 'POST') {
         return send(200, {}, { 'Set-Cookie': 'eterclod=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' });
       }
-      const handler = api[`${req.method} ${pathname}`];
-      if (!handler) throw new HttpError(404, 'No existe');
       const b = req.method === 'POST' || req.method === 'PUT' ? await body(req) : null;
-      send(200, await handler(url.searchParams, b));
+      const out = await run(`${req.method} ${pathname}`, url.searchParams, b);
+      send(out.status, out.data);
     } catch (e) {
-      const [status, message] = e instanceof HttpError ? [e.status, e.message]
-        : e instanceof URIError ? [400, 'Ruta inválida']
-        : FS_ERRORS[e.code] ?? [500, 'Falló en la computadora: ' + e.message];
-      if (status === 500) console.error(e);
-      if (!res.headersSent) send(status, { error: message });
+      const { status, data } = failure(e);
+      if (!res.headersSent) send(status, data);
     }
   });
 
@@ -189,5 +201,18 @@ export function createApp({ root, key, web }) {
   }, 25_000);
   server.on('close', () => { clearInterval(beat); terms.closeAll(); account.cancel(); });
 
-  return { server, stop() { terms.closeAll(); account.cancel(); for (const ws of wss.clients) ws.terminate(); server.closeAllConnections(); server.close(); } };
+  return {
+    server,
+    // Para los dispositivos que entran con código. La clave maestra no sale por ahí.
+    async handle(method, path, b) {
+      try {
+        const url = new URL('/api/' + path, 'http://x');
+        if (url.pathname === '/api/key') throw new HttpError(404, 'No existe');
+        if ((method === 'POST' || method === 'PUT') && (!b || typeof b !== 'object')) b = {};
+        return await run(`${method} ${url.pathname}`, url.searchParams, b);
+      } catch (e) { return failure(e); }
+    },
+    attach: (id, ws) => terms.attach(id, ws),
+    stop() { terms.closeAll(); account.cancel(); for (const ws of wss.clients) ws.terminate(); server.closeAllConnections(); server.close(); },
+  };
 }

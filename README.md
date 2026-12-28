@@ -20,36 +20,29 @@ Abrí el enlace que aparece en la ventana. En la terminal hay un botón por cada
 
 La primera vez, eterClod te pide conectar tu cuenta: tocá **Continuar con Claude**, entrá en claude.ai y pegá el código que te muestra. En la misma computadora puede conectarse solo. Después, tu cuenta aparece abajo a la izquierda y en Launchpad, **Cuenta**, para cambiarla o cerrar sesión.
 
-Por detrás usa el comando oficial `claude auth`. Tu contraseña la escribís sólo en claude.ai y las credenciales las guarda Claude Code: eterClod le pasa el código y no lo guarda. Usa la cuenta de esta computadora, así que todos los que tengan la clave de eterClod trabajan con ella.
+Por detrás usa el comando oficial `claude auth`. Tu contraseña la escribís sólo en claude.ai y las credenciales las guarda Claude Code: eterClod le pasa el código y no lo guarda. Usa la cuenta de esta computadora, así que todos los dispositivos conectados a eterClod trabajan con ella.
 
 ## Entrar desde el celular u otra PC
 
-Entrás en **https://eterclod.vercel.app**. Esa página es sólo la interfaz: se conecta directo con tu computadora, donde están tus archivos y Claude Code. Por Vercel no pasan ni tus archivos ni la clave.
+1. Iniciá eterClod en tu computadora. La ventana muestra un código, por ejemplo `K7M4-92QX`.
+2. En el celular o la otra PC, abrí **https://eterclod.vercel.app** y escribilo.
+3. En la ventana de tu computadora, escribí `s` y apretá Enter para aceptar el dispositivo.
 
-Para que la página llegue a tu computadora hace falta un túnel con HTTPS. El recomendado es [Tailscale](https://tailscale.com), porque sólo entran tus dispositivos:
+Ese dispositivo queda conectado y no vuelve a pedir código. Cada código sirve una vez y vence en 10 minutos; con Enter aparece otro. **Salir** le quita el acceso al dispositivo, y `--new-key` se lo quita a todos.
 
-1. Instalá Tailscale en la computadora y en el celular, con la misma cuenta.
-2. En la computadora:
+Los mensajes pasan por Supabase Realtime, cifrados de punta a punta: Supabase y Vercel no pueden leerlos. El plan gratis incluye 2 millones de mensajes por mes. Para gastar menos, la página se desconecta cuando no la estás mirando.
 
-```bash
-tailscale serve --bg 7777
-```
+Supabase pausa los proyectos gratis con poca actividad. eterClod le hace una consulta cada 4 horas para evitarlo, pero si pasás días sin abrirlo puede pausarse: se reactiva desde el panel de Supabase.
 
-3. Iniciá eterClod con la dirección `https://...ts.net` que te muestra:
+Si hacés tu propia copia, creá un proyecto en Supabase, cambiá `RELAY` en `public/relay.js` y agregá la función `ping` de `supabase/ping.sql`.
 
-```bash
-node server.mjs /ruta/a/tus/proyectos --url https://tu-pc.tu-red.ts.net
-```
+### Con un túnel propio
 
-4. Escaneá el QR. Se abre eterclod.vercel.app ya conectada, y la próxima vez entrás directo.
-
-Si el navegador pide permiso para acceder a la red local, aceptalo: es la conexión con tu computadora.
-
-Para entrar desde un dispositivo sin Tailscale podés usar `tailscale funnel --bg 7777` en vez de `serve`. Así la dirección de tu computadora queda abierta a internet y sólo la protege la clave.
+Si preferís no pasar por Supabase, iniciá con `--local --url https://tu-pc.tu-red.ts.net` y escaneá el QR. Con [Tailscale](https://tailscale.com), la dirección la da `tailscale serve --bg 7777`.
 
 ### Instalarla como app
 
-En eterclod.vercel.app, en Launchpad tocá **Instalar app**. En Android y en Chrome o Edge de escritorio aparece el cartel de instalación. En iPhone, eterClod te muestra los pasos: copiar el enlace, **Compartir → Agregar a inicio** y pegarlo una vez.
+En eterclod.vercel.app, en Launchpad tocá **Instalar app**. En Android y en Chrome o Edge de escritorio aparece el cartel de instalación. En iPhone, eterClod te muestra los pasos: **Compartir → Agregar a inicio** y escribir un código nuevo una vez.
 
 Se abre a pantalla completa, con su ícono. Si la computadora está apagada, la app abre igual y espera a que vuelva. En el dispositivo se guarda sólo la interfaz, nunca tus archivos.
 
@@ -57,11 +50,12 @@ La computadora tiene que estar prendida y sin suspenderse.
 
 ## Seguridad
 
-Quien tenga la clave controla tu computadora con tu usuario: la terminal no está limitada a la carpeta abierta.
+Un dispositivo conectado, o quien tenga la clave, controla tu computadora con tu usuario: la terminal no está limitada a la carpeta abierta.
 
+- Aceptá sólo dispositivos tuyos que estés conectando en ese momento.
 - No compartas el enlace ni el QR. Para revocar todos los accesos, reinicialo con `--new-key`.
 - Evitá túneles públicos y `--host 0.0.0.0`: sin HTTPS la clave viaja sin cifrar.
-- La clave está en `~/.eterclod/key`.
+- La clave está en `~/.eterclod/key` y los dispositivos conectados en `~/.eterclod/devices.json`.
 
 ## Comportamiento
 
@@ -80,4 +74,4 @@ Glifos: Phosphor (MIT). Tipografías: Hanken Grotesk y Commit Mono (SIL OFL).
 
 ## Código
 
-`server.mjs` arranque, `app.mjs` HTTP, sesión y WebSocket, `files.mjs` archivos, `terminals.mjs` terminales, `account.mjs` cuenta de Claude, `public/` la web. Tests: `npm test`.
+`server.mjs` arranque, `app.mjs` HTTP, sesión y WebSocket, `files.mjs` archivos, `terminals.mjs` terminales, `account.mjs` cuenta de Claude, `remote.mjs` y `public/relay.js` conexión con código, `public/` la web. Tests: `npm test`.

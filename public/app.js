@@ -1,3 +1,5 @@
+import { RemotePc, pair, readCode } from './relay.js';
+
 const $ = (id) => document.getElementById(id);
 const app = $('app');
 const phone = matchMedia('(max-width: 760px)');
@@ -6,9 +8,28 @@ const installed = matchMedia('(display-mode: standalone)');
 
 // En la web publicada (Vercel) la interfaz se conecta a tu computadora; servida por eterClod, es la misma dirección.
 const hosted = Boolean(document.querySelector('meta[name=eterclod-web]'));
-let pc = null;                    // { url, token }
+let pc = null;                    // { secret, name } con código, o { url, token } con túnel
 if (hosted) try { pc = JSON.parse(localStorage.pc ?? 'null'); } catch {}
-function savePc(v) { pc = v; try { localStorage.pc = JSON.stringify(v); } catch {} }
+let remote = pc?.secret ? new RemotePc(pc.secret) : null;
+function savePc(v) {
+  if (v?.secret !== pc?.secret) { remote?.pause(); remote = v?.secret ? new RemotePc(v.secret) : null; }
+  pc = v;
+  try { localStorage.pc = JSON.stringify(v); } catch {}
+}
+
+function deviceName() {
+  const ua = navigator.userAgent;
+  const find = (list) => list.find(([re]) => re.test(ua))?.[1];
+  return [find([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS/, 'Mac'], [/Linux/, 'Linux']]) ?? 'Dispositivo',
+    installed.matches || navigator.standalone ? 'app instalada' : find([[/Edg/, 'Edge'], [/OPR/, 'Opera'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']])].filter(Boolean).join(', ');
+}
+async function connectCode(code) {
+  const hint = $('login-hint'), before = hint.textContent;
+  hint.textContent = 'Buscando tu computadora…';
+  try { savePc(await pair(code, deviceName(), () => { hint.textContent = 'Ahora aceptá la conexión en tu computadora: escribí s y apretá Enter.'; })); }
+  finally { hint.textContent = before; }
+  return true;
+}
 
 /** Entiende el enlace del QR, el enlace directo de la computadora o la clave sola. */
 function readLink(text) {
@@ -23,10 +44,11 @@ function readLink(text) {
 }
 async function connectPc(text) {
   const { url, key } = readLink(text);
-  if (!url || !key) throw new Error('Pegá el enlace completo que muestra eterClod en tu computadora.');
+  if (!url || !key) throw new Error('Escribí las 8 letras y números que muestra eterClod en tu computadora.');
   // Un enlace ajeno podría llevarte a la computadora de otra persona.
   if (url !== pc?.url && !await ask({ title: '¿Conectar con esta computadora?', text: new URL(url).host + '. Seguí sólo si es la tuya: ahí van a parar los comandos y archivos que escribas.', yes: 'Conectar' })) return false;
   const old = pc;
+  remote = null;
   pc = { url, token: null };
   try { savePc({ url, token: (await api('POST', 'login', { key })).token }); } catch (e) { pc = old; throw e; }
   return true;
@@ -81,7 +103,8 @@ $('ask-no').onclick = () => $('ask').close();
 async function api(method, url, data) {
   let res;
   try {
-    res = await fetch((pc?.url ?? '') + '/api/' + url, { method, body: data && JSON.stringify(data), headers: pc?.token ? { Authorization: 'Bearer ' + pc.token } : {} });
+    if (remote) { const r = await remote.request(method, url, data); res = { ok: r.status === 200, status: r.status, json: async () => r.data }; }
+    else res = await fetch((pc?.url ?? '') + '/api/' + url, { method, body: data && JSON.stringify(data), headers: pc?.token ? { Authorization: 'Bearer ' + pc.token } : {} });
   } catch {
     online(false);
     throw Object.assign(new Error('No hay conexión con la computadora'), { status: 0 });
@@ -348,7 +371,7 @@ function light(t) {
 
 function connect(t) {
   clearTimeout(t.retry);
-  const ws = new WebSocket((pc?.url ?? location.origin).replace(/^http/, 'ws') + '/ws/term/' + t.id, pc ? ['eterclod', 't.' + pc.token] : []);
+  const ws = remote ? remote.terminal(t.id) : new WebSocket((pc?.url ?? location.origin).replace(/^http/, 'ws') + '/ws/term/' + t.id, pc ? ['eterclod', 't.' + pc.token] : []);
   t.ws = ws;
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
@@ -814,7 +837,13 @@ async function openInstall() {
   const step = (title, text, ...more) => el('div', { className: 'step' }, el('b', { textContent: title }), el('p', { textContent: text }), ...more);
   let steps;
   if (!isSecureContext) steps = [step('Hace falta una dirección https', 'Los navegadores sólo instalan páginas seguras. Entrá con la dirección https de Tailscale; los pasos están en el README.')];
-  else if (ios) {
+  else if (ios && remote) {
+    steps = [
+      step('1. Agregala al inicio', 'Tocá Compartir y después “Agregar a inicio”.'),
+      step('2. Pedí otro código', 'En iPhone la app no comparte la sesión con Safari. En tu computadora, apretá Enter en la ventana de eterClod.'),
+      step('3. Abrí eterClod desde el ícono', 'Escribí el código. Te lo pide una sola vez.'),
+    ];
+  } else if (ios) {
     const copy = el('button', { className: 'big', textContent: hosted ? 'Copiar enlace' : 'Copiar clave' });
     copy.onclick = act(async () => {
       // Safari exige que el portapapeles se pida dentro del toque.
@@ -976,14 +1005,21 @@ async function start() {
 }
 
 let busy = false;
+let ticked = 0;
 async function tick() {
+  // Con código cada consulta gasta mensajes: se pregunta menos seguido.
+  if (remote && Date.now() - ticked < 8500) return;
+  ticked = Date.now();
   if (!running || busy || document.hidden) return;
   busy = true;
   try { await syncTerms(await api('GET', 'state')); await refreshTree(); await followFile(); } catch {} finally { busy = false; }
 }
 setInterval(tick, 3000);
+let resting;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+  clearTimeout(resting);
+  if (document.hidden) { if (remote) resting = setTimeout(() => remote?.pause(), 30_000); return; }
+  ticked = 0;
   for (const t of terms.values()) if (t.ws.readyState > 1) connect(t);
   fit(true);
   tick();
@@ -996,6 +1032,7 @@ $('login').onsubmit = async (e) => {
   const text = $('key').value.trim();
   try {
     if (!hosted) await api('POST', 'login', { key: text });
+    else if (readCode(text)) { const b = $('login').querySelector('.field button'); b.disabled = $('key').disabled = true; try { await connectCode(text); } finally { b.disabled = $('key').disabled = false; } }
     else if (!await connectPc(text)) return;
     $('key').value = '';
     await start();
@@ -1005,7 +1042,8 @@ $('login').onsubmit = async (e) => {
 $('logout').onclick = act(async () => {
   if (!await leaveFile()) return;
   file = null;
-  if (hosted) savePc({ url: pc.url, token: null });
+  if (remote) { await api('DELETE', 'device'); savePc(null); }
+  else if (hosted) savePc({ url: pc.url, token: null });
   else await api('POST', 'logout');
   location.reload();
 });
@@ -1013,10 +1051,10 @@ $('logout').onclick = act(async () => {
 await Promise.race([document.fonts.load('13px Commit'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
 
 if (hosted) {
-  $('key').placeholder = 'Enlace de tu computadora';
-  $('key').setAttribute('aria-label', 'Enlace de tu computadora');
-  $('key').autocomplete = 'off';
-  $('login-hint').textContent = 'Iniciá eterClod en tu computadora y escaneá el QR, o pegá acá el enlace que muestra.';
+  Object.assign($('key'), { type: 'text', placeholder: 'Código', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: false, className: 'code' });
+  $('key').setAttribute('aria-label', 'Código de tu computadora');
+  $('login-hint').textContent = 'Iniciá eterClod en tu computadora y escribí el código que muestra.';
+  if (!pc?.url) $('asleep').querySelector('p').textContent = 'Fijate que esté prendida, con internet y con eterClod abierto. Si le quitaste el acceso a este dispositivo, conectalo de nuevo con un código.';
   $('other-pc').hidden = false;
   $('other-pc').onclick = () => { savePc(null); location.reload(); };
 }
@@ -1029,7 +1067,7 @@ else if (fromLink && !hosted) {
 }
 /** Abre la app; si la computadora está apagada, espera a que vuelva. */
 async function boot() {
-  if (hosted && !pc?.token) return showLogin();
+  if (hosted && !pc?.token && !remote) return showLogin();
   try { await start(); $('asleep').hidden = true; }
   catch (e) {
     if (e.status === 401) return showLogin();
