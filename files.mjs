@@ -83,6 +83,7 @@ export async function write(root, rel, text, known) {
   const abs = notRoot(root, rel);
   if (typeof text !== 'string') throw new HttpError(400, 'Falta el contenido');
   if (known === null) {
+    await fs.mkdir(path.dirname(abs), { recursive: true });
     await fs.writeFile(abs, text, { flag: 'wx' });
   } else {
     const now = await fs.stat(abs).then((s) => s.mtimeMs, (e) => { if (e.code === 'ENOENT') return -1; throw e; });

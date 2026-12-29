@@ -1,6 +1,6 @@
 // Aspecto elegido en este dispositivo. Se carga antes de pintar para que no parpadee.
 {
-  const DEFAULTS = { mode: 'auto', tone: 'puente', accent: 'auto', contrast: 'normal', material: 'glass', code: 13, magnify: true };
+  const DEFAULTS = { mode: 'auto', tone: 'puente', accent: 'auto', contrast: 'normal', material: 'glass', code: 13, magnify: true, tips: true };
   const system = matchMedia('(prefers-color-scheme: dark)');
   let prefs = {};
   try {

@@ -9,6 +9,9 @@ import * as files from './files.mjs';
 import { Terminals, agents } from './terminals.mjs';
 import { Account } from './account.mjs';
 import { VENDOR } from './vendor.mjs';
+import { Notices, hookSettings, kindOf } from './notices.mjs';
+import { changes, diff } from './changes.mjs';
+import { savePhoto } from './photos.mjs';
 
 const { HttpError } = files;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -48,9 +51,49 @@ async function body(req) {
   throw new HttpError(400, 'Pedido inválido');
 }
 
-/** `web`: origen de la interfaz publicada (Vercel), que se conecta desde otro dominio. */
-export function createApp({ root, key, web }) {
-  const terms = new Terminals(root);
+/** `web`: origen de la interfaz publicada (Vercel), que se conecta desde otro dominio.
+ *  `data`: carpeta de eterClod en tu usuario, para avisos y prompts. Sin ella, esas funciones no están. */
+export function createApp({ root, key, web, data, send }) {
+  const project = path.basename(root) || root;
+  const notices = data ? new Notices({ dir: data, project, send }) : null;
+  // Quedan sueltos si eterClod se cortó de golpe.
+  if (data) try {
+    for (const f of fs.readdirSync(path.join(data, 'run'))) {
+      try { process.kill(Number(f.split('-')[0]), 0); } catch (e) { if (e.code === 'ESRCH') fs.rmSync(path.join(data, 'run', f), { force: true }); }
+    }
+  } catch {}
+  const secrets = new Map();       // terminal -> secreto con el que Claude Code avisa qué pasó
+  const hookFile = (id) => path.join(data, 'run', `${process.pid}-${id}.json`);
+  const terms = new Terminals(root, {
+    command(agent, id) {
+      const at = server.address();
+      if (agent !== 'claude' || !data || !at?.port || /['\r\n]/.test(data)) return agent;
+      const secret = crypto.randomBytes(24).toString('base64url');
+      const host = ['0.0.0.0', '::'].includes(at.address) ? '127.0.0.1' : at.family === 'IPv6' ? `[${at.address}]` : at.address;
+      try {
+        fs.mkdirSync(path.dirname(hookFile(id)), { recursive: true, mode: 0o700 });
+        fs.writeFileSync(hookFile(id), JSON.stringify(hookSettings(`http://${host}:${at.port}/hook/${id}/${secret}`)), { mode: 0o600 });
+      } catch { return agent; }
+      secrets.set(id, secret);
+      return `claude --settings '${hookFile(id)}'`;
+    },
+    gone(id) { if (secrets.delete(id)) fs.rmSync(hookFile(id), { force: true }); },
+  });
+  function hook(id, secret, event) {
+    if (!secrets.has(id) || !same(secret, secrets.get(id))) throw new HttpError(404, 'No existe');
+    const kind = kindOf(event?.hook_event_name);
+    if (kind === undefined) return;
+    terms.note(id, kind);
+    if (kind) notices.tell(kind, id).catch((e) => console.error(e.message));
+  }
+  const promptFile = data && path.join(data, 'prompts.json');
+  function savePrompts(list) {
+    if (!promptFile) throw new HttpError(404, 'No existe');
+    if (!Array.isArray(list) || list.length > 100 || !list.every((p) => typeof p?.name === 'string' && p.name.trim() && p.name.length <= 80 && typeof p.text === 'string' && p.text.length <= 8000)) throw new HttpError(400, 'Esos prompts no se pueden guardar');
+    fs.mkdirSync(data, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(promptFile, JSON.stringify(list.map(({ name, text }) => ({ name, text })), null, 2), { mode: 0o600 });
+  }
+  const need = (x) => { if (!x) throw new HttpError(404, 'No está disponible en esta conexión'); return x; };
   const account = new Account();
   // La cookie deriva de la clave: cambiar la clave cierra todas las sesiones.
   const session = crypto.createHmac('sha256', key).update('eterclod-session').digest('base64url');
@@ -70,7 +113,21 @@ export function createApp({ root, key, web }) {
   };
 
   const api = {
-    'GET /api/state': () => ({ root: path.basename(root) || root, path: root, terms: terms.list(), agents: agents() }),
+    'GET /api/state': (q) => {
+      if (q.has('push')) notices?.looking(q.get('push'));
+      return { root: project, path: root, terms: terms.list(), agents: agents(), win: process.platform === 'win32' };
+    },
+    'GET /api/changes': () => changes(root),
+    'GET /api/diff': (q) => diff(root, q.get('path') ?? ''),
+    'POST /api/photo': (_, b) => savePhoto(root, b.data),
+    'GET /api/prompts': () => { try { return JSON.parse(fs.readFileSync(promptFile, 'utf8')); } catch { return []; } },
+    'PUT /api/prompts': (_, b) => savePrompts(b.list),
+    'GET /api/push': () => ({ key: need(notices).publicKey }),
+    'POST /api/push': (_, b, who) => need(notices).add(b.sub, who),
+    'DELETE /api/push': (q) => need(notices).remove(q.get('id')),
+    'POST /api/push/test': (_, b) => need(notices).test(b.id),
+    'GET /api/devices': (_, b, who) => self.devices ? self.devices.list(who) : [],
+    'DELETE /api/devices': (q) => { if (!self.devices?.remove(q.get('id'))) throw new HttpError(404, 'Ese dispositivo ya no está'); },
     'GET /api/ls': (q) => files.list(root, q.get('path') ?? ''),
     'GET /api/find': (q) => files.find(root, q.get('q')),
     'GET /api/file': (q) => files.read(root, q.get('path')),
@@ -99,11 +156,11 @@ export function createApp({ root, key, web }) {
   };
 
   /** Atiende un pedido y convierte los errores en algo que se pueda mostrar. */
-  async function run(name, query, b) {
+  async function run(name, query, b, who) {
     try {
       const handler = Object.hasOwn(api, name) && api[name];
       if (!handler) throw new HttpError(404, 'No existe');
-      return { status: 200, data: (await handler(query, b)) ?? {} };
+      return { status: 200, data: (await handler(query, b, who)) ?? {} };
     } catch (e) { return failure(e); }
   }
   function failure(e) {
@@ -153,6 +210,12 @@ export function createApp({ root, key, web }) {
     try {
       const url = new URL(req.url, 'http://x');
       const pathname = decodeURIComponent(url.pathname);
+      const call = /^\/hook\/(\d+)\/([\w-]+)$/.exec(pathname);
+      if (call && req.method === 'POST') {
+        hook(call[1], call[2], await body(req));
+        res.writeHead(204).end();
+        return;
+      }
       if (!pathname.startsWith('/api/')) {
         if (req.method !== 'GET') throw new HttpError(405, 'Método no permitido');
         return serveStatic(req, res, pathname);
@@ -201,18 +264,21 @@ export function createApp({ root, key, web }) {
   }, 25_000);
   server.on('close', () => { clearInterval(beat); terms.closeAll(); account.cancel(); });
 
-  return {
+  const self = {
     server,
+    devices: null,                 // lo completa Remote: { list, remove }
+    forgetDevice: (id) => notices?.removeDevice(id),
     // Para los dispositivos que entran con código. La clave maestra no sale por ahí.
-    async handle(method, path, b) {
+    async handle(method, path, b, who) {
       try {
         const url = new URL('/api/' + path, 'http://x');
         if (url.pathname === '/api/key') throw new HttpError(404, 'No existe');
         if ((method === 'POST' || method === 'PUT') && (!b || typeof b !== 'object')) b = {};
-        return await run(`${method} ${url.pathname}`, url.searchParams, b);
+        return await run(`${method} ${url.pathname}`, url.searchParams, b, who);
       } catch (e) { return failure(e); }
     },
     attach: (id, ws) => terms.attach(id, ws),
-    stop() { terms.closeAll(); account.cancel(); for (const ws of wss.clients) ws.terminate(); server.closeAllConnections(); server.close(); },
+    stop() { for (const id of secrets.keys()) fs.rmSync(hookFile(id), { force: true }); terms.closeAll(); account.cancel(); for (const ws of wss.clients) ws.terminate(); server.closeAllConnections(); server.close(); },
   };
+  return self;
 }

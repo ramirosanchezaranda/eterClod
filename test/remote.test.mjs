@@ -125,3 +125,31 @@ test('recuerda los dispositivos y al quitarlos dejan de entrar', async () => {
   await assert.rejects(pc.request('GET', 'state'));
   pc.pause();
 });
+
+test('una foto pesada llega entera por el canal cifrado', async () => {
+  allow = true;
+  const pc = new RemotePc(await connect(), options);
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), crypto.getRandomValues(Buffer.alloc(60_000)), Buffer.alloc(900_000, crypto.randomUUID())]);
+  const { status, data } = await pc.request('POST', 'photo', { data: photo.toString('base64') });
+  assert.equal(status, 200);
+  assert.deepEqual(await fs.readFile(path.join(dir, 'p', data.path)), photo);
+  pc.pause();
+});
+
+test('desde un dispositivo se puede sacar a otro', async () => {
+  allow = true;
+  const mine = new RemotePc(await connect(), options), other = new RemotePc(await connect(), options);
+  await other.request('GET', 'state');
+  const list = (await mine.request('GET', 'devices')).data;
+  assert.equal(list.filter((d) => d.me).length, 1);
+  assert.ok(!JSON.stringify(list).includes('secret'));
+  const target = list.at(-1);
+  assert.equal(target.me, false);
+  assert.equal(target.online, true);
+  assert.equal((await mine.request('DELETE', 'devices?id=' + target.id)).status, 200);
+  await wait(600);
+  await assert.rejects(other.request('GET', 'state', undefined, 2500));
+  assert.equal((await mine.request('GET', 'state')).status, 200);
+  assert.equal((await mine.request('DELETE', 'devices?id=' + target.id)).status, 404);
+  mine.pause(); other.pause();
+});

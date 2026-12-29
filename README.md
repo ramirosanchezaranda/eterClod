@@ -48,10 +48,31 @@ Se abre a pantalla completa, con su ícono. Si la computadora está apagada, la 
 
 La computadora tiene que estar prendida y sin suspenderse.
 
+## Aprender a usarlo
+
+- **Libro:** 7 capítulos cortos sobre cómo trabajar con agentes, con ejercicios y fuentes. Tiene buscador y se lee sin conexión, incluso antes de entrar.
+- **Consejos:** aparecen según lo que estés haciendo. Se apagan en Ajustes.
+- **Prompts:** 7 pedidos listos y los tuyos, que se guardan en la computadora.
+
+El texto está en `public/libro.js`. Cada capítulo lista sus fuentes: al actualizarlo, revisalas y cambiá `CHECKED`.
+
+## Preparar proyecto
+
+Te hace unas preguntas y arma `CLAUDE.md` (o `AGENTS.md`), `.claude/settings.json`, un control para antes de terminar y `SPEC.md`. Ves y corregís todo antes de guardar. No usa IA: lo que no contestás queda afuera.
+
+Lo que no admite excepciones va como permiso o hook, porque en un `.md` es sólo un pedido. Si ya tenés `settings.json`, suma reglas sin sacar las tuyas. También revisa tu `CLAUDE.md` y marca lo que sobra.
+
+## Avisos, fotos y cambios
+
+- **Avisos:** cada dispositivo los activa una vez. Llegan cuando Claude termina o espera tu respuesta, si no estás mirando. Los manda tu computadora, cifrados, al servicio de avisos del navegador (Google, Apple o Mozilla), y dicen sólo qué pasó y en qué carpeta. En iPhone hace falta instalar la app. Funcionan con Claude Code abierto desde su ícono: eterClod lo inicia con `--settings` y un archivo temporal, sin tocar tu configuración.
+- **Fotos:** se achican y quedan en `.eterclod/fotos/`, dentro del proyecto y fuera de git. No se borran solas.
+- **Cambios:** muestra qué cambió desde el último commit. Sólo lee.
+
 ## Seguridad
 
 Un dispositivo conectado, o quien tenga la clave, controla tu computadora con tu usuario: la terminal no está limitada a la carpeta abierta.
 
+- En **Ajustes, Dispositivos** ves quién puede entrar y lo sacás de a uno.
 - Aceptá sólo dispositivos tuyos que estés conectando en ese momento.
 - No compartas el enlace ni el QR. Para revocar todos los accesos, reinicialo con `--new-key`.
 - Evitá túneles públicos y `--host 0.0.0.0`: sin HTTPS la clave viaja sin cifrar.
@@ -74,4 +95,4 @@ Glifos: Phosphor (MIT). Tipografías: Hanken Grotesk y Commit Mono (SIL OFL).
 
 ## Código
 
-`server.mjs` arranque, `app.mjs` HTTP, sesión y WebSocket, `files.mjs` archivos, `terminals.mjs` terminales, `account.mjs` cuenta de Claude, `remote.mjs` y `public/relay.js` conexión con código, `public/` la web. Tests: `npm test`.
+`server.mjs` arranque, `app.mjs` HTTP, sesión y WebSocket, `files.mjs` archivos, `terminals.mjs` terminales, `account.mjs` cuenta de Claude, `notices.mjs` avisos, `photos.mjs` fotos, `changes.mjs` cambios de git, `remote.mjs` y `public/relay.js` conexión con código, `public/` la web (`extras.js` pantallas nuevas, `libro.js` contenido, `project.js` Preparar proyecto). Tests: `npm test`.

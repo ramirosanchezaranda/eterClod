@@ -1,4 +1,5 @@
 import { RemotePc, pair, readCode } from './relay.js';
+import { extras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -133,6 +134,15 @@ function setSolo(which) {
   cm?.refresh();
 }
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => go(b.dataset.go);
+
+/* ---------- Libro, avisos, fotos y proyecto ---------- */
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+let info = { root: '', path: '', win: false };
+const more = extras({
+  api, el, icon, ask, toast, act, place,
+  launch: (a) => focusApp(a), refreshTree: () => refreshTree(), info: () => info, away: () => app.hidden,
+  async openFile(path, line) { await openFile(path); if (line && file?.path === path) { cm.setCursor(line - 1, 0); cm.scrollIntoView(null, 120); cm.focus(); } },
+});
 
 /* ---------- Archivos ---------- */
 const open = new Set(['']);       // carpetas desplegadas
@@ -286,6 +296,7 @@ async function openFile(path, discard = false) {
   }
   go('editor');
   cm.refresh();
+  if (/(^|\/)(CLAUDE|AGENTS)(\.local)?\.md$/.test(path)) more.tip('instrucciones', 'editor');
 }
 
 let saving = false;
@@ -447,7 +458,7 @@ function add({ id, name, agent }) {
   }
   const lamp = document.createElement('i');
   lamp.className = 'lamp';
-  const t = { id, name, agent, xterm, fitter, el, lamp };
+  const t = { id, name, agent, xterm, fitter, el, lamp, born: Date.now() };
   xterm.onData((d) => {
     if (ctrl && d.length === 1) { d = String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31); setCtrl(false); }
     wire(t, { t: 'in', d });
@@ -518,10 +529,22 @@ function fit(force = false) {
 let fitTimer;
 new ResizeObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 60); }).observe($('screens'));
 
+/** Lo que avisó Claude: terminó o espera respuesta. */
+function setNote(t, note) {
+  if (t.note === note) return;
+  t.note = note;
+  t.lamp.classList.toggle('permiso', note === 'permiso');
+  t.lamp.classList.toggle('listo', note === 'listo');
+  t.lamp.title = { permiso: 'Espera tu respuesta', listo: 'Terminó' }[note] ?? '';
+  if (note) more.tip(note);
+}
+
 async function syncTerms(state) {
   const ids = new Set(state.terms.map((t) => t.id));
   for (const id of [...terms.keys()]) if (!ids.has(id)) drop(id);
   for (const t of state.terms) if (!terms.has(t.id)) { add(t); if (!current) show(t.id); else drawTabs(); }
+  for (const t of state.terms) if (terms.has(t.id)) setNote(terms.get(t.id), t.note);
+  if ([...terms.values()].some((t) => t.agent === 'claude' && Date.now() - t.born > 40 * 60_000)) more.tip('largo');
 }
 
 $('tm-yellow').onclick = () => file ? setSolo('editor') : go('home');
@@ -533,6 +556,7 @@ async function launch(agent) {
   if (!terms.has(t.id)) add(t);
   go('term');
   show(t.id);
+  if (agent !== 'terminal') more.tip([...terms.values()].filter((x) => x.agent !== 'terminal').length > 1 ? 'paralelo' : 'claude');
 }
 /** Como en una Mac: si ya está abierto lo trae al frente, si no lo abre. */
 async function focusApp(agent) {
@@ -587,6 +611,7 @@ const apps = () => [
   ...agentList.map((a) => ({ name: a.name, art: a.id, run: () => focusApp(a.id) })),
   { name: 'Terminal', art: 'terminal', run: () => focusApp('terminal') },
   { name: 'Archivos', art: 'files', run: () => { app.classList.remove('no-side'); go('files'); } },
+  ...more.apps(),
   { name: 'Nuevo archivo', art: 'new-file', run: () => { folder = padDir; $('new-file').click(); } },
   { name: 'Nueva carpeta', art: 'new-folder', run: () => { folder = padDir; $('new-dir').click(); } },
   { name: 'Cuenta', art: 'account', run: () => openAccount() },
@@ -772,6 +797,19 @@ $('say').onsubmit = (e) => {
   grow();
 };
 
+/** Deja un texto listo para mandar, sin mandarlo. Sin terminal abierta, lo copia. */
+async function place(text, end = true) {
+  if (!current) {
+    await navigator.clipboard.writeText(text).then(() => toast('Copiado. Abrí un agente y pegalo.'), () => toast('Abrí un agente primero y probá de nuevo.'));
+    return;
+  }
+  go('term');
+  if ($('say').hidden) { current.xterm.paste(text); current.xterm.focus(); return; }
+  say.value = end ? [say.value.trimEnd(), text].filter(Boolean).join('\n') : text + say.value;
+  grow();
+  say.focus();
+}
+
 /* ---------- Pantalla ---------- */
 $('split').onpointerdown = (e) => {
   $('split').setPointerCapture(e.pointerId);
@@ -887,7 +925,6 @@ async function loadAccount() {
   paintAccount();
 }
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 function hero(title, text) {
   const img = new Image();
   img.src = '/apps/account.svg';
@@ -981,7 +1018,8 @@ $('look-me').onclick = () => openAccount();
 paintAccount();
 
 async function start() {
-  const state = await api('GET', 'state');
+  const state = await api('GET', stateUrl());
+  info = state;
   $('login').hidden = true;
   app.hidden = false;
   $('root').textContent = state.root;
@@ -1000,9 +1038,19 @@ async function start() {
   go(state.terms.length ? 'term' : 'home');
   await refreshTree();
   running = true;
+  more.sync();
+  // El aviso abre la terminal que lo mandó.
+  const wanted = /^#term=(\d+)$/.exec(location.hash)?.[1];
+  if (wanted) { history.replaceState(null, '', '/'); openTerm(wanted); }
+  else if (remote && !state.terms.length) more.tip('dispositivo', 'home');
+  if (app.dataset.view === 'home') more.tip((listing.get('') ?? []).some((e) => e.name === 'CLAUDE.md' || e.name === 'AGENTS.md') ? 'inicio' : 'sin-instrucciones', 'home');
   // La primera vez, lo primero es conectar la cuenta.
   loadAccount().then(() => { if (account.installed && !account.loggedIn && !document.querySelector('dialog[open]')) openAccount(); }, (e) => { if (e.status) { account = null; paintAccount(); } });
 }
+
+const stateUrl = () => 'state' + (more.pushId ? '?push=' + q(more.pushId) : '');
+function openTerm(id) { if (terms.has(String(id))) { for (const d of document.querySelectorAll('dialog[open]')) d.close(); go('term'); show(String(id)); } }
+navigator.serviceWorker?.addEventListener('message', async ({ data }) => { if (!running || !data?.term) return; if (!terms.has(data.term)) await tick(); openTerm(data.term); });
 
 let busy = false;
 let ticked = 0;
@@ -1012,7 +1060,7 @@ async function tick() {
   ticked = Date.now();
   if (!running || busy || document.hidden) return;
   busy = true;
-  try { await syncTerms(await api('GET', 'state')); await refreshTree(); await followFile(); } catch {} finally { busy = false; }
+  try { await syncTerms(await api('GET', stateUrl())); await refreshTree(); await followFile(); } catch {} finally { busy = false; }
 }
 setInterval(tick, 3000);
 let resting;
@@ -1086,6 +1134,6 @@ if ('serviceWorker' in navigator && isSecureContext) {
     // La primera visita todavía no pasó por el service worker: guarda lo que ya se cargó.
     const urls = performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/api/')).map((u) => u.pathname);
     const cache = await caches.open('eterclod');
-    await Promise.allSettled([...new Set(['/', '/app.js', '/icon.svg', '/icons.svg', ...urls])].map((u) => cache.add(u)));
+    await Promise.allSettled([...new Set(['/', '/app.js', '/extras.js', '/libro.js', '/project.js', '/icon.svg', '/icons.svg', ...urls])].map((u) => cache.add(u)));
   }).catch(() => {});
 }
