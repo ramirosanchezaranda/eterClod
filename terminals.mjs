@@ -38,9 +38,12 @@ export class Terminals {
   #all = new Map();
   #next = 1;
 
-  constructor(root) { this.root = root; }
+  /** `command(agente, id)` arma lo que se escribe para abrirlo; `gone(id)` avisa que se cerró. */
+  constructor(root, { command = (agent) => agent, gone = () => {} } = {}) { this.root = root; this.command = command; this.gone = gone; }
 
-  list() { return [...this.#all.values()].map(({ id, name, agent }) => ({ id, name, agent })); }
+  list() { return [...this.#all.values()].map(({ id, name, agent, note }) => ({ id, name, agent, ...(note && { note }) })); }
+  /** Deja anotado que el agente terminó o espera respuesta. Se borra cuando le escribís. */
+  note(id, note) { const t = this.#all.get(id); if (t) t.note = note; return Boolean(t); }
 
   create(agentId) {
     const agent = agentId ? agents().find((a) => a.id === agentId) : null;
@@ -74,6 +77,7 @@ export class Terminals {
     });
     proc.onExit(() => {
       this.#all.delete(id);
+      this.gone(id);
       screen.write('', () => {
         this.#broadcast(t, { t: 'exit' });
         for (const ws of t.clients) ws.close(1000);
@@ -82,7 +86,7 @@ export class Terminals {
     });
     if (agent) {
       // Espera a que el shell muestre algo: si no, el comando se ve escrito dos veces.
-      const launch = () => { clearTimeout(timer); first.dispose(); if (this.#all.get(id) === t) proc.write(agent.id + '\r'); };
+      const launch = () => { clearTimeout(timer); first.dispose(); if (this.#all.get(id) === t) proc.write(this.command(agent.id, id) + '\r'); };
       const timer = setTimeout(launch, 3000);
       const first = proc.onData(() => { clearTimeout(timer); first.dispose(); setTimeout(launch, 50); });
     }
@@ -112,7 +116,7 @@ export class Terminals {
       if (this.#all.get(id) !== t) return;
       let m;
       try { m = JSON.parse(raw); } catch { return; }
-      if (m?.t === 'in' && typeof m.d === 'string') t.proc.write(m.d);
+      if (m?.t === 'in' && typeof m.d === 'string') { t.note = null; t.proc.write(m.d); }
       if (m?.t === 'size' && [m.c, m.r].every((n) => Number.isInteger(n) && n > 1 && n < 1000)) {
         t.screen.resize(m.c, m.r);
         t.proc.resize(m.c, m.r);

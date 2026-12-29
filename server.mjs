@@ -52,9 +52,10 @@ try {
   tunnel = values.url && new URL(values.url).origin;
 } catch { console.error('--url y --web tienen que ser direcciones completas, con https://'); process.exit(1); }
 
-const app = createApp({ root, key, web });
-const devices = path.join(os.homedir(), '.eterclod', 'devices.json');
-if (values['new-key']) fs.rmSync(devices, { force: true });
+const data = path.join(os.homedir(), '.eterclod');
+const devices = path.join(data, 'devices.json');
+if (values['new-key']) for (const f of [devices, path.join(data, 'push.json')]) fs.rmSync(f, { force: true });
+const app = createApp({ root, key, web, data });
 const say = (s) => console.log('\n' + s);
 
 /* La ventana: Enter da otro código, y cada dispositivo nuevo se acepta acá. */

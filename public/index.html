@@ -32,6 +32,7 @@
     </div>
     <p id="login-error" role="alert"></p>
     <p class="hint" id="login-hint">La clave aparece en la ventana donde iniciaste eterClod.</p>
+    <button type="button" class="link" data-book>Leer el libro</button>
   </div>
 </form>
 
@@ -41,6 +42,7 @@
   <p>Fijate que esté prendida, sin suspender y con eterClod abierto. Si usás Tailscale, activalo en este dispositivo. Si el navegador pide permiso para la red local, aceptalo.</p>
   <p class="trying">Reintentando…</p>
   <button id="other-pc" class="main" hidden>Conectar con un código</button>
+  <button class="link" data-book>Leer el libro mientras tanto</button>
 </div>
 
 <div id="app" data-view="home" hidden>
@@ -94,6 +96,11 @@
         </div>
         <div id="tabs"></div>
         <button id="add-term" class="icon" title="Abrir otro" aria-label="Abrir un agente o una terminal" popovertarget="menu"><svg><use href="/icons.svg#plus"/></svg></button>
+        <span class="gap"></span>
+        <button id="tm-prompts" class="icon" title="Prompts" aria-label="Prompts"><svg><use href="/icons.svg#prompt"/></svg></button>
+        <button id="tm-photo" class="icon" title="Mandar una foto" aria-label="Mandar una foto"><svg><use href="/icons.svg#photo"/></svg></button>
+        <button id="tm-changes" class="icon" title="Ver cambios" aria-label="Ver cambios"><svg><use href="/icons.svg#diff"/></svg></button>
+        <input id="photo-file" type="file" accept="image/*" multiple hidden>
       </div>
       <div id="screens"></div>
       <div id="keys" hidden></div>
@@ -142,6 +149,12 @@
     <div class="row"><span>Tamaño del código</span><div class="stepper"><button id="code-less" aria-label="Achicar el código">−</button><output id="code-size"></output><button id="code-more" aria-label="Agrandar el código">+</button></div></div>
     <label class="row wide"><span>Agrandar el Dock al pasar el mouse</span><input id="magnify" type="checkbox" class="switch"></label>
     </div>
+    <h3>Ayuda y dispositivos</h3>
+    <div class="items">
+      <button id="look-notices"><span><b>Avisos</b><small>Cuando Claude termina o te necesita</small></span><svg><use href="/icons.svg#caret"/></svg></button>
+      <button id="look-devices"><span><b>Dispositivos</b><small>Quién puede entrar a esta computadora</small></span><svg><use href="/icons.svg#caret"/></svg></button>
+    </div>
+    <div class="group"><label class="row"><span>Mostrar consejos</span><input id="show-tips" type="checkbox" class="switch"></label></div>
     <button id="look-reset">Volver a los valores originales</button>
     <p class="note">Se guarda en este dispositivo.</p>
   </div>
@@ -155,6 +168,11 @@
 <dialog id="install" class="panel" aria-labelledby="install-title">
   <header><h2 id="install-title" tabindex="-1" autofocus>Instalar eterClod</h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
   <div class="scroll" id="install-body"></div>
+</dialog>
+
+<dialog id="page" class="panel page" aria-labelledby="page-title">
+  <header><button class="icon back" aria-label="Volver" hidden><svg><use href="/icons.svg#caret"/></svg></button><h2 id="page-title" tabindex="-1" autofocus></h2><button class="icon close" aria-label="Cerrar"><svg><use href="/icons.svg#x"/></svg></button></header>
+  <div class="scroll" id="page-body"></div>
 </dialog>
 
 <dialog id="ask" aria-labelledby="ask-title">

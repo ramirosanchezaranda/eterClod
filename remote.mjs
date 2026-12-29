@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,6 +12,9 @@ const MAX_SESSIONS = 6;
 // Lo que escribe el otro lado va a tu terminal: sin caracteres de control.
 const clean = (s) => String(s ?? '').replace(/[^\p{L}\p{N} .,()-]/gu, '').trim().slice(0, 40) || 'Dispositivo sin nombre';
 
+// Nombre público de un dispositivo: sale de su secreto, pero no permite reconstruirlo.
+const idOf = (d) => crypto.createHash('sha256').update('id:' + d.secret).digest('base64url').slice(0, 16);
+
 /** Lado de la computadora: da códigos, recuerda dispositivos y atiende sus pedidos. */
 export class Remote {
   #app; #file; #approve; #log; #wire; #devices = []; #live = new Map(); #pairing; #sweep; #awake; #options;
@@ -20,6 +24,10 @@ export class Remote {
     this.#options = { ...RELAY, ...relay };
     this.#wire = new Wire({ Socket: WebSocket, ...relay });
     try { this.#devices = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    app.devices = {
+      list: (me) => this.#devices.map((d) => ({ id: idOf(d), name: d.name, since: d.since, me: idOf(d) === me, online: [...this.#live.values()].some((s) => s.device === d) })),
+      remove: (id) => { const d = this.#devices.find((x) => idOf(x) === id); if (d) this.#forget(d); return Boolean(d); },
+    };
   }
   get devices() { return this.#devices.map(({ name, since }) => ({ name, since })); }
 
@@ -124,7 +132,7 @@ export class Remote {
       if (t === 'b') link.close();
       if (t === 'q') {
         if (a === 'DELETE' && b === 'device') { link.push('r', n, 200, {}); this.#forget(device); return; }
-        const { status, data } = await this.#app.handle(a, b, c);
+        const { status, data } = await this.#app.handle(a, b, c, idOf(device));
         link.push('r', n, status, data);
       }
       if (t === 'o' && !socks.has(n) && socks.size < 40) {
@@ -139,6 +147,7 @@ export class Remote {
   #forget(d) {
     this.#devices = this.#devices.filter((x) => x !== d);
     this.#save();
+    this.#app.forgetDevice?.(idOf(d));
     this.#log(`${d.name} se desconectó y ya no tiene acceso.`);
     setTimeout(async () => {
       await this.#hangUp([...this.#live.values()].filter((s) => s.device === d));

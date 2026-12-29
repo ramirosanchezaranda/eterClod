@@ -30,3 +30,21 @@ async function fresh(e) {
     return (await saved()) ?? Response.error();
   }
 }
+
+/* Avisos: la computadora los manda cuando Claude termina o te necesita. */
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(m.title ?? 'eterClod', {
+    body: m.body ?? 'Hay novedades en tu computadora.', tag: m.tag, renotify: Boolean(m.tag), icon: '/pwa/192.png', badge: '/pwa/192.png', data: { term: m.term },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { term } = e.notification.data ?? {};
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window' });
+    if (open) { open.postMessage({ term }); return open.focus(); }
+    return self.clients.openWindow(term ? '/#term=' + term : '/');
+  })());
+});

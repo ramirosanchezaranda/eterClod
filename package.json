@@ -1,6 +1,6 @@
 {
   "name": "eterclod",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Mini IDE web para manejar tu computadora (archivos, terminal y agentes) desde el celular u otra PC",
   "type": "module",
@@ -13,7 +13,7 @@
   "scripts": {
     "start": "node server.mjs",
     "build": "node build-web.mjs",
-    "test": "node --test test/app.test.mjs test/account.test.mjs test/remote.test.mjs"
+    "test": "node --test test/app.test.mjs test/account.test.mjs test/remote.test.mjs test/extras.test.mjs test/project.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/commit-mono": "^6.0.0",
@@ -26,6 +26,7 @@
     "codemirror": "^5.65.21",
     "node-pty": "^1.1.0",
     "qrcode-terminal": "^0.12.0",
+    "web-push": "^4.0.0",
     "ws": "^8.23.4"
   }
 }
