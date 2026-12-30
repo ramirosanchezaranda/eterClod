@@ -22,6 +22,10 @@ const S = {
   beck: ['opinión', 'Kent Beck: programar con IA sin soltar el código', 'https://newsletter.kentbeck.com/p/augmented-coding-beyond-the-vibes'],
   cherny: ['opinión', 'Boris Cherny, creador de Claude Code: cómo lo usa (2/1/2026)', 'https://threadreaderapp.com/thread/2007179832300581177'],
   bockeler: ['opinión', 'Birgitta Böckeler: tres herramientas para trabajar con specs', 'https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html'],
+  proyectos: ['oficial', 'Proyectos de Claude Code (beta pública)', DOC + 'claude-projects'],
+  copias: ['oficial', 'Copias separadas del repositorio (worktrees)', DOC + 'worktrees'],
+  subagentes: ['oficial', 'Subagentes', DOC + 'sub-agents'],
+  mendoza: ['opinión', 'Esteban Mendoza: carpeta o proyecto con hilos (videos, diciembre de 2026)', 'https://www.instagram.com/estebanmendoz4/'],
   academia: ['oficial', 'Cursos gratuitos de Anthropic', 'https://anthropic.skilljar.com/'],
 };
 
@@ -218,6 +222,68 @@ Abrí **Preparar proyecto** y contestá sólo lo que sepas. Después pedile a Cl
 - Escribir reglas en mayúsculas en vez de pasarlas a permisos.
 - Llenar el archivo «por las dudas».
 - Repetir lo mismo en \`CLAUDE.md\` y \`AGENTS.md\`.
+` },
+  { id: 'formas', title: 'Dos formas de trabajar', goal: 'Elegir entre hacer una cosa por vez o repartir el trabajo.', sources: [S.mendoza, S.proyectos, S.copias, S.subagentes, S.memoria], text: `
+> Se eligen en **Preparar proyecto** y las podés cambiar cuando quieras.
+
+## Cuál te conviene
+
+**Carpeta** es la de siempre: un Claude, una tarea, y un \`CLAUDE.md\` que le cuenta cómo trabajás.
+
+**Coordinador** suma un Claude que divide el pedido y lo reparte en hilos. Cada hilo hace su parte y le informa.
+
+Preguntate dos cosas:
+
+- ¿Las partes se pueden hacer sin esperarse?
+- ¿Tocan archivos distintos?
+
+Si las dos respuestas son sí, usá Coordinador. Si dudás, **usá Carpeta**: gasta menos y es más fácil de revisar.
+
+## Carpeta, paso a paso
+
+1. **Una carpeta por proyecto.** Abrí eterClod ahí, no en una carpeta con todo mezclado.
+2. **Armá el \`CLAUDE.md\`.** Con el formulario, que no usa IA, o dejando que Claude te entreviste, que gasta de tu plan.
+3. **Sacá lo largo.** Una guía de estilo va en su propio archivo. En \`CLAUDE.md\` dejá una línea que diga cuándo leerla. No la pongas con \`@\`: así se carga entera en cada sesión.
+4. **Probalo.** En una charla nueva preguntá «¿qué es este proyecto y qué sabés de cómo trabajo?». Lo que conteste mal es lo que falta escribir.
+5. **Convertí las correcciones en reglas.** Si lo corregís y va a volver a pasar, pedile que lo anote.
+
+La entrevista arma las instrucciones. Los permisos que bloquean de verdad salen del formulario.
+
+## Coordinador, paso a paso
+
+1. Prepará primero la Carpeta: los hilos leen el mismo \`CLAUDE.md\`.
+2. Hacé un commit. Los hilos parten de ahí y no ven lo que quedó sin guardar.
+3. Abrí Claude y contale todo lo que hay que hacer.
+4. Te muestra cómo lo dividiría. **Leelo**: es el momento más barato para corregir.
+5. Cada hilo trabaja en su propia copia y en su propia rama. En **Cambios** mirás qué hizo cada uno.
+6. El coordinador te pregunta antes de juntar cada rama.
+
+## Un buen reparto
+
+- **Bien:** el correo de confirmación, la página de preguntas y un error del buscador.
+- **Mal:** «el botón», «la pantalla del botón» y «los tests del botón». Es una sola tarea.
+
+## Lo que cuesta
+
+Cada hilo gasta de tu plan. Con Pro, empezá con dos a la vez.
+
+Cada copia arranca sin dependencias y sin \`.env\`. Las dependencias las instala el hilo. Si los tests necesitan una clave, usá una de prueba.
+
+## Los Proyectos de Anthropic
+
+La app de Claude tiene algo parecido y más completo: **Proyectos**, en claude.ai/code y en la app de escritorio. También hay una charla que coordina e hilos en paralelo, pero corren en la nube y trabajan con repositorios de GitHub. Está en beta y puede que tu cuenta todavía no lo tenga.
+
+El Coordinador de eterClod no es ese producto. Trabaja en tu compu, con el Claude Code que ya usás.
+
+## Probalo
+
+Con el Coordinador, pedí dos arreglos chicos que no se crucen. Compará cuánto tardaste en revisar contra hacerlos de a uno.
+
+## Errores comunes
+
+- Dividir una tarea que era una sola.
+- Abrir más hilos de los que podés revisar.
+- Empezar con cambios sin commitear.
 ` },
   { id: 'planificar', title: 'Planificar un cambio grande', goal: 'Corregir la idea antes de corregir el código.', sources: [S.practicas, S.comandos, S.bockeler], text: `
 ## Cuándo vale la pena
@@ -449,12 +515,14 @@ export const TIPS = [
   { when: 'dispositivo', ch: 'celular', text: 'Activá Avisos y dejá de mirar la pantalla: te escribe cuando termina.' },
   { when: 'foto', ch: 'celular', text: 'Decile qué mirar en la foto: «el botón de abajo se corta».' },
   { when: 'foto', ch: 'celular', text: 'Fijate que en la captura no se vean claves ni datos de clientes.' },
-  { when: 'paralelo', ch: 'contexto', text: 'Dos agentes en la misma carpeta se pisan. Usalos en paralelo sólo si tocan cosas distintas.' },
+  { when: 'paralelo', ch: 'formas', text: 'Dos agentes en la misma carpeta se pisan. Usalos en paralelo sólo si tocan cosas distintas.' },
   { when: 'sin-instrucciones', ch: 'proyecto', text: '¿Todavía no hay CLAUDE.md? Preparar proyecto te lo arma con seis preguntas.' },
   { when: 'inicio', ch: 'explorar', text: 'Si estás aprendiendo, escribí vos el primer intento y pedile que lo revise.' },
   { when: 'inicio', ch: 'primer-dia', text: 'Para que piense más, usá /effort. «Pensá paso a paso» no alcanza.' },
   { when: 'inicio', ch: 'celular', text: 'Desde el celular pedí respuestas de cinco líneas: qué cambió, qué corrió y qué dio.' },
   { when: 'inicio', ch: 'proyecto', text: '¿Repetís los mismos pasos? Guardalos en una skill y llamala por su nombre.' },
+  { when: 'cambios', ch: 'formas', text: 'Si no llegás a revisar lo que hacen, bajá la cantidad de hilos.' },
+  { when: 'instrucciones', ch: 'formas', text: '¿Hay una parte muy larga? Pasala a su propio archivo y decí acá cuándo leerlo.' },
 ];
 
 export const PROMPTS = [
@@ -469,4 +537,6 @@ Primero escribí un test que reproduzca el error y mostrame que falla. Después 
   { name: 'Escribir tests', text: `Escribí tests para [archivo o función]: el caso normal, los bordes y los errores. No modifiques el código que estás probando. Si un test muestra un error real, dejalo fallando y contámelo. Corrélos y mostrame la salida.` },
   { name: 'Modo aprendizaje', text: `Estoy aprendiendo [tema]. No me des la solución: haceme una pregunta o dame una pista, esperá mi intento y revisalo explicando por qué. Al final, haceme tres preguntas para ver si lo entendí.` },
   { name: 'Cerrar la sesión', text: `Antes de cerrar: guardá en NOTES.md, con la fecha de hoy, qué cambiaste, qué falta y con qué hay que tener cuidado. Después proponeme el mensaje del commit, sin commitear.` },
+  { name: 'Probar el CLAUDE.md', text: `Sin abrir más archivos: ¿qué es este proyecto, cómo trabajo y qué reglas tenés que respetar? Decime también qué te falta saber.` },
+  { name: 'Convertir una corrección en regla', text: `Te acabo de corregir esto: [corrección]. Si va a volver a pasar, sumá una sola línea a CLAUDE.md, concreta y comprobable. Si ya hay una parecida, cambiala en vez de repetirla. Mostrame la línea antes de guardarla.` },
 ];
