@@ -114,6 +114,78 @@ export function build(a, old = {}) {
   return out;
 }
 
+/* ---------- Formas de trabajo ---------- */
+export const MODES = ['carpeta', 'coordinador'];
+export const SKILL = '.claude/skills/coordinar/SKILL.md';
+/** Con qué arranca Claude. Se escribe entre comillas simples en la terminal: sin comillas ni tildes. */
+export const STARTS = {
+  coordinador: `Lee ${SKILL} y seguilo en esta charla. Presentate en una frase y preguntame en que trabajamos.`,
+  entrevista: 'Quiero armar el CLAUDE.md de este proyecto. Mira primero los archivos, sin abrir los .env. Despues haceme preguntas, de a una: que es y para quien, cual es mi proceso, donde va cada cosa, que reglas hay que respetar y como se comprueba que algo esta terminado. No preguntes lo que ya se ve en los archivos. Escribilo corto, en menos de 200 lineas; lo largo va en su propio archivo y CLAUDE.md dice cuando leerlo. Mostramelo antes de guardar.',
+};
+
+/** Archivos del Coordinador: un Claude reparte y otros trabajan, cada uno en su copia del repositorio. */
+export function buildCoordinator(a, old = {}) {
+  const max = Math.min(4, Math.max(1, Number(a.threads) || 2));
+  const checks = [a.check, a.test].map(one).filter(Boolean);
+  const out = [
+    { path: SKILL, why: 'Lo que hace el coordinador: dividir, repartir, revisar y juntar.', text: `---
+name: coordinar
+description: Divide un trabajo en hilos, los reparte y junta los resultados.
+disable-model-invocation: true
+---
+
+# Coordinador
+
+Repartís el trabajo. No editás el código vos: lo hacen los hilos.
+
+## 1. Dividir
+
+- Dividí sólo si las partes se pueden hacer sin esperarse y no tocan los mismos archivos. Si no, usá un solo hilo y decilo.
+- Mostrame una lista corta: nombre del hilo, qué entrega, qué archivos toca y cómo se comprueba.
+- **Esperá mi confirmación** antes de abrir los hilos.
+
+## 2. Repartir
+
+- Abrí cada hilo con el agente \`hilo\`. Como mucho ${max} a la vez: gastan del mismo plan.
+- El hilo no ve esta charla. Dale el objetivo, los archivos, los límites y la comprobación.
+- Los hilos parten del último commit. Si hay cambios sin commitear que necesitan, avisame antes.
+
+## 3. Revisar
+
+Cuando un hilo termina, mirá sus cambios y la salida de sus comprobaciones. Contame en tres líneas qué hizo, en qué rama quedó y qué riesgo ves. Si le falta algo, devolvéselo.
+
+## 4. Juntar
+
+- Preguntame antes de juntar cada rama. De a una.
+- Después de cada una${checks.length ? ` corré ${checks.map(code).join(' y ')}` : ' corré las comprobaciones del proyecto'}. Si falla, frená y avisame.
+- No subas nada a GitHub ni borres ramas sin que te lo pida.
+` },
+    { path: '.claude/agents/hilo.md', why: 'Cada hilo. Trabaja en una copia aparte, así no se pisan.', text: `---
+name: hilo
+description: Hace una parte acotada del trabajo en su propia copia del repositorio. Lo usa el coordinador.
+isolation: worktree
+---
+
+Hacés una sola parte del trabajo, en una copia separada del proyecto.
+
+- Hacé sólo lo que te pidieron. Si hace falta tocar otra cosa, anotalo en el informe.
+${one(a.install) ? `- Tu copia no trae las dependencias. Si las necesitás, corré ${code(a.install)}.
+` : ''}- Comprobá el resultado${checks.length ? ` con ${checks.map(code).join(' y ')}` : ''}. Si algo falla y no lo podés resolver, decilo.
+- Commiteá en tu rama. No la juntes con otra ni la subas a GitHub.
+
+Terminá con un informe corto: rama, archivos que cambiaste, qué comando corriste y qué contestó, y qué quedó sin hacer.
+` },
+  ];
+  let s = {};
+  const raw = old['.claude/settings.json'];
+  try { if (raw?.trim()) s = JSON.parse(raw); if (!s || typeof s !== 'object' || Array.isArray(s)) throw 0; } catch { s = null; }
+  if (!s) out.push({ path: '.claude/settings.json', broken: true, why: 'El que ya tenés tiene un error de formato. Corregilo antes de seguir.' });
+  else out.push({ path: '.claude/settings.json', merged: Boolean(raw), why: 'Hace que los hilos partan de tu último commit, aunque no esté en GitHub.', text: JSON.stringify({ ...s, worktree: { baseRef: 'head', ...s.worktree } }, null, 2) + '\n' });
+  const ignore = old['.gitignore'] ?? '', line = '.claude/worktrees/';
+  out.push({ path: '.gitignore', merged: Boolean(ignore), why: 'Para que las copias de los hilos no aparezcan como archivos nuevos.', text: ignore.split(/\r?\n/).includes(line) ? ignore : (ignore ? ignore.replace(/\n?$/, '\n') : '') + line + '\n' });
+  return out;
+}
+
 /** Revisión rápida de un CLAUDE.md. No encuentra contradicciones de sentido: para eso está /doctor prompt-audit. */
 export function review(text) {
   const rows = text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, '')).split('\n'), found = [], seen = new Map();

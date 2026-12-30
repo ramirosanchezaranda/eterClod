@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { HOOK, build, detect, mergeSettings, review } from '../public/project.js';
+import { HOOK, SKILL, STARTS, build, buildCoordinator, detect, mergeSettings, review } from '../public/project.js';
 
 const at = (files, p) => files.find((f) => f.path === p);
 
@@ -72,4 +72,17 @@ test('la revisión marca lo que sobra y lo que debería ser una regla', () => {
   assert.deepEqual(review('# X\n- Tests: `npm test`\n- Los precios van en centavos\n'), []);
   assert.equal(review('# X\nHola\n')[0].kind, 'falta');
   assert.match(review('`npm test`\n' + 'linea distinta\n'.repeat(1) + Array.from({ length: 220 }, (_, i) => 'dato número ' + i).join('\n'))[0].message, /222 líneas/);
+});
+
+test('el Coordinador usa copias separadas, respeta el tope y suma a lo que había', () => {
+  const files = buildCoordinator({ threads: 9, test: 'npm test', install: 'npm install' }, { '.claude/settings.json': '{"model":"x"}', '.gitignore': 'node_modules' });
+  assert.match(at(files, SKILL).text, /Como mucho 4 a la vez/);
+  assert.match(at(files, '.claude/agents/hilo.md').text, /^isolation: worktree$/m);
+  assert.deepEqual(JSON.parse(at(files, '.claude/settings.json').text), { model: 'x', worktree: { baseRef: 'head' } });
+  assert.equal(at(files, '.gitignore').text, 'node_modules\n.claude/worktrees/\n');
+  assert.ok(at(buildCoordinator({}, { '.claude/settings.json': '[' }), '.claude/settings.json').broken);
+});
+
+test('los arranques se pueden escribir entre comillas en cualquier terminal', () => {
+  for (const s of Object.values(STARTS)) assert.match(s, /^[\x20-\x7e]+$/), assert.ok(!/['"`$\\]/.test(s));
 });

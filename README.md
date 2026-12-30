@@ -50,9 +50,9 @@ La computadora tiene que estar prendida y sin suspenderse.
 
 ## Aprender a usarlo
 
-- **Libro:** 7 capítulos cortos sobre cómo trabajar con agentes, con ejercicios y fuentes. Tiene buscador y se lee sin conexión, incluso antes de entrar.
+- **Libro:** 8 capítulos cortos sobre cómo trabajar con agentes, con ejercicios y fuentes. Tiene buscador y se lee sin conexión, incluso antes de entrar.
 - **Consejos:** aparecen según lo que estés haciendo. Se apagan en Ajustes.
-- **Prompts:** 7 pedidos listos y los tuyos, que se guardan en la computadora.
+- **Prompts:** 9 pedidos listos y los tuyos, que se guardan en la computadora.
 
 El texto está en `public/libro.js`. Cada capítulo lista sus fuentes: al actualizarlo, revisalas y cambiá `CHECKED`.
 
@@ -61,6 +61,13 @@ El texto está en `public/libro.js`. Cada capítulo lista sus fuentes: al actual
 Te hace unas preguntas y arma `CLAUDE.md` (o `AGENTS.md`), `.claude/settings.json`, un control para antes de terminar y `SPEC.md`. Ves y corregís todo antes de guardar. No usa IA: lo que no contestás queda afuera.
 
 Lo que no admite excepciones va como permiso o hook, porque en un `.md` es sólo un pedido. Si ya tenés `settings.json`, suma reglas sin sacar las tuyas. También revisa tu `CLAUDE.md` y marca lo que sobra.
+
+### Dos formas de trabajar
+
+Se elige por proyecto y queda guardada en `~/.eterclod/modes.json`.
+
+- **Carpeta:** un Claude y un `CLAUDE.md`, armado con el formulario o con una entrevista que te hace Claude.
+- **Coordinador:** un Claude divide el trabajo y lo reparte en hilos. Usa subagentes de Claude Code con `isolation: worktree`, así cada uno trabaja en su copia y su rama. Necesita git y un commit. El primer Claude que abrís arranca como coordinador, y en **Cambios** ves qué hizo cada hilo. No son los Proyectos de claude.ai, que corren en la nube.
 
 ## Avisos, fotos y cambios
 

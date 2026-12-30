@@ -39,13 +39,13 @@ export class Terminals {
   #next = 1;
 
   /** `command(agente, id)` arma lo que se escribe para abrirlo; `gone(id)` avisa que se cerró. */
-  constructor(root, { command = (agent) => agent, gone = () => {} } = {}) { this.root = root; this.command = command; this.gone = gone; }
+  constructor(root, { command = (agent, _id, _start) => agent, gone = () => {} } = {}) { this.root = root; this.command = command; this.gone = gone; }
 
   list() { return [...this.#all.values()].map(({ id, name, agent, note }) => ({ id, name, agent, ...(note && { note }) })); }
   /** Deja anotado que el agente terminó o espera respuesta. Se borra cuando le escribís. */
   note(id, note) { const t = this.#all.get(id); if (t) t.note = note; return Boolean(t); }
 
-  create(agentId) {
+  create(agentId, start) {
     const agent = agentId ? agents().find((a) => a.id === agentId) : null;
     if (agentId && !agent) return null;
     const shell = WIN ? 'powershell.exe' : process.env.SHELL || '/bin/bash';
@@ -86,7 +86,7 @@ export class Terminals {
     });
     if (agent) {
       // Espera a que el shell muestre algo: si no, el comando se ve escrito dos veces.
-      const launch = () => { clearTimeout(timer); first.dispose(); if (this.#all.get(id) === t) proc.write(this.command(agent.id, id) + '\r'); };
+      const launch = () => { clearTimeout(timer); first.dispose(); if (this.#all.get(id) === t) proc.write(this.command(agent.id, id, start) + '\r'); };
       const timer = setTimeout(launch, 3000);
       const first = proc.onData(() => { clearTimeout(timer); first.dispose(); setTimeout(launch, 50); });
     }

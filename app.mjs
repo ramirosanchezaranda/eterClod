@@ -12,6 +12,7 @@ import { VENDOR } from './vendor.mjs';
 import { Notices, hookSettings, kindOf } from './notices.mjs';
 import { changes, diff } from './changes.mjs';
 import { savePhoto } from './photos.mjs';
+import { MODES, SKILL, STARTS } from './public/project.js';
 
 const { HttpError } = files;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -65,17 +66,21 @@ export function createApp({ root, key, web, data, send }) {
   const secrets = new Map();       // terminal -> secreto con el que Claude Code avisa qué pasó
   const hookFile = (id) => path.join(data, 'run', `${process.pid}-${id}.json`);
   const terms = new Terminals(root, {
-    command(agent, id) {
+    command(agent, id, start) {
+      if (agent !== 'claude') return agent;
+      // El Coordinador es el primer Claude que se abre; los demás arrancan normales.
+      if (!STARTS[start]) start = mode() === 'coordinador' && fs.existsSync(path.join(root, SKILL)) && terms.list().filter((t) => t.agent === 'claude').length < 2 ? 'coordinador' : null;
+      const first = start ? ` '${STARTS[start]}'` : '';
       const at = server.address();
-      if (agent !== 'claude' || !data || !at?.port || /['\r\n]/.test(data)) return agent;
+      if (!data || !at?.port || /['\r\n]/.test(data)) return agent + first;
       const secret = crypto.randomBytes(24).toString('base64url');
       const host = ['0.0.0.0', '::'].includes(at.address) ? '127.0.0.1' : at.family === 'IPv6' ? `[${at.address}]` : at.address;
       try {
         fs.mkdirSync(path.dirname(hookFile(id)), { recursive: true, mode: 0o700 });
         fs.writeFileSync(hookFile(id), JSON.stringify(hookSettings(`http://${host}:${at.port}/hook/${id}/${secret}`)), { mode: 0o600 });
-      } catch { return agent; }
+      } catch { return agent + first; }
       secrets.set(id, secret);
-      return `claude --settings '${hookFile(id)}'`;
+      return `claude --settings '${hookFile(id)}'${first}`;
     },
     gone(id) { if (secrets.delete(id)) fs.rmSync(hookFile(id), { force: true }); },
   });
@@ -85,6 +90,16 @@ export function createApp({ root, key, web, data, send }) {
     if (kind === undefined) return;
     terms.note(id, kind);
     if (kind) notices.tell(kind, id).catch((e) => console.error(e.message));
+  }
+  // Forma de trabajo elegida, por carpeta.
+  const modeFile = data && path.join(data, 'modes.json');
+  const modes = () => { try { return JSON.parse(fs.readFileSync(modeFile, 'utf8')) ?? {}; } catch { return {}; } };
+  const mode = () => { const m = modes()[root]; return MODES.includes(m) ? m : null; };
+  function saveMode(m) {
+    if (!modeFile) throw new HttpError(404, 'No existe');
+    if (!MODES.includes(m)) throw new HttpError(400, 'Esa forma de trabajo no existe');
+    fs.mkdirSync(data, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(modeFile, JSON.stringify({ ...modes(), [root]: m }, null, 2), { mode: 0o600 });
   }
   const promptFile = data && path.join(data, 'prompts.json');
   function savePrompts(list) {
@@ -115,10 +130,11 @@ export function createApp({ root, key, web, data, send }) {
   const api = {
     'GET /api/state': (q) => {
       if (q.has('push')) notices?.looking(q.get('push'));
-      return { root: project, path: root, terms: terms.list(), agents: agents(), win: process.platform === 'win32' };
+      return { root: project, path: root, terms: terms.list(), agents: agents(), win: process.platform === 'win32', mode: mode() };
     },
-    'GET /api/changes': () => changes(root),
-    'GET /api/diff': (q) => diff(root, q.get('path') ?? ''),
+    'PUT /api/mode': (_, b) => saveMode(b.mode),
+    'GET /api/changes': (q) => changes(root, q.get('thread')),
+    'GET /api/diff': (q) => diff(root, q.get('path') ?? '', q.get('thread')),
     'POST /api/photo': (_, b) => savePhoto(root, b.data),
     'GET /api/prompts': () => { try { return JSON.parse(fs.readFileSync(promptFile, 'utf8')); } catch { return []; } },
     'PUT /api/prompts': (_, b) => savePrompts(b.list),
@@ -140,7 +156,7 @@ export function createApp({ root, key, web, data, send }) {
     'POST /api/mkdir': (_, b) => files.mkdir(root, b.path),
     'POST /api/rename': (_, b) => files.rename(root, b.from, b.to),
     'POST /api/terms': (_, b) => {
-      const t = terms.create(b.agent);
+      const t = terms.create(b.agent, b.start);
       if (!t) throw new HttpError(400, 'Ese agente no está instalado');
       return t;
     },

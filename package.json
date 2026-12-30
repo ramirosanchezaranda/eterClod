@@ -1,6 +1,6 @@
 {
   "name": "eterclod",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Mini IDE web para manejar tu computadora (archivos, terminal y agentes) desde el celular u otra PC",
   "type": "module",

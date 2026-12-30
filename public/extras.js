@@ -1,6 +1,6 @@
 // Libro, tips, prompts, fotos, cambios, avisos, dispositivos y «Preparar proyecto».
 import { BOOK, CHECKED, PROMPTS, TIPS } from './libro.js';
-import { TEMPLATES, build, detect, review } from './project.js';
+import { SKILL, TEMPLATES, build, buildCoordinator, detect, review } from './project.js';
 
 const $ = (id) => document.getElementById(id);
 const plain = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -207,19 +207,27 @@ export function extras(app) {
     const now = turn, c = await api('GET', 'changes');
     if (now !== turn) return;
     if (!c.repo) { show('Cambios', null, empty('Esta carpeta no usa git, así que no hay con qué comparar. Para empezar, corré git init en la terminal y hacé un commit.')); return; }
+    const threads = c.threads?.length ? [title('Hilos'), items(...c.threads.map((t) => item(t.id, t.branch, () => openThread(t.id))))] : [];
     const where = c.branch ? `En la rama ${c.branch}. ` : '';
     show('Cambios', null, ...(c.files.length ? [
       items(...c.files.map((f) => item(f.path.split('/').pop(), f.path.split('/').slice(0, -1).join('/'), () => openDiff(f), { tag: f.kind }))),
       ...(c.more ? [note(`Y ${c.more} más.`)] : []),
       button('Pedir una revisión', true, () => editPrompt(PROMPTS.find((p) => p.name === 'Revisar los cambios'))),
       note(where + 'Se compara con el último commit. Acá sólo se mira: nada se guarda ni se descarta.'),
-    ] : [empty(where + 'No hay cambios desde el último commit.')]));
+    ] : [empty(where + 'No hay cambios desde el último commit.')]), ...threads);
     if (c.files.length) tip('cambios');
   }
-  async function openDiff(f) {
-    const name = f.path.split('/').pop();
-    show(name, openChanges, empty('Abriendo…'));
-    const now = turn, d = await api('GET', 'diff?path=' + q(f.path));
+  async function openThread(id) {
+    show(id, openChanges, empty('Mirando qué hizo…'));
+    const now = turn, c = await api('GET', 'changes?thread=' + q(id));
+    if (now !== turn) return;
+    show(id, openChanges, ...(c.files.length ? [items(...c.files.map((f) => item(f.path.split('/').pop(), f.path.split('/').slice(0, -1).join('/'), () => openDiff(f, { id, folder: c.folder }), { tag: f.kind })))] : [empty('Este hilo todavía no cambió nada.')]),
+      ...(c.more ? [note(`Y ${c.more} más.`)] : []), note(`Rama ${c.branch}. Se compara con el punto en que se separó de tu proyecto. Para juntarla, pedíselo al coordinador.`));
+  }
+  async function openDiff(f, thread) {
+    const name = f.path.split('/').pop(), up = thread ? () => openThread(thread.id) : openChanges;
+    show(name, up, empty('Abriendo…'));
+    const now = turn, d = await api('GET', 'diff?path=' + q(f.path) + (thread ? '&thread=' + q(thread.id) : ''));
     if (now !== turn) return;
     const box = el('div', { className: 'diff' });
     let started = false;
@@ -228,10 +236,10 @@ export function extras(app) {
       if (!started) continue;
       box.append(el('div', { className: row[0] === '+' ? 'add' : row[0] === '-' ? 'del' : '', textContent: row || ' ' }));
     }
-    show(name, openChanges, el('p', { className: 'note', textContent: f.path }),
+    show(name, up, el('p', { className: 'note', textContent: f.path }),
       started ? box : empty(d.big ? 'El archivo es muy grande para mostrarlo acá.' : /Binary files/.test(d.text) ? 'No es un archivo de texto.' : 'No hay líneas para mostrar.'),
       ...(d.cut ? [note('Es muy largo: se muestra sólo el principio.')] : []),
-      ...(f.kind !== 'borrado' && started ? [button('Abrir en el editor', false, async () => { page.close(); await app.openFile(f.path); })] : []));
+      ...(f.kind !== 'borrado' && started ? [button('Abrir en el editor', false, async () => { page.close(); await app.openFile((thread ? thread.folder + '/' : '') + f.path); })] : []));
   }
   $('tm-changes').onclick = act(openChanges);
 
@@ -299,13 +307,51 @@ export function extras(app) {
     const now = turn;
     const [names, pkg] = await Promise.all([api('GET', 'ls?path=').then((l) => l.map((e) => e.name)), read('package.json')]);
     if (now !== turn) return;
-    const has = names.filter((n) => n === 'CLAUDE.md' || n === 'AGENTS.md');
-    show('Preparar proyecto', null, prose('Contestás unas preguntas y salen los archivos que le dicen a Claude cómo trabajar acá. Los revisás antes de guardar.'),
-      button('Empezar', true, () => form(names, pkg?.text)),
+    const has = names.filter((n) => n === 'CLAUDE.md' || n === 'AGENTS.md'), { mode } = app.info();
+    const way = (id, name, sub, run) => item(name, sub, run, { tag: mode === id ? 'en uso' : '' });
+    show('Preparar proyecto', null, title('¿Cómo querés trabajar?'),
+      items(way('carpeta', 'Carpeta', 'Un Claude, una tarea por vez. Para empezar y para casi todo', () => openFolder(names, pkg?.text, has)),
+        way('coordinador', 'Coordinador', 'Un Claude reparte y otros trabajan a la vez. Gasta más', () => openCoordinator(names, pkg?.text, has))),
       title('Otras cosas'),
       items(...has.map((n) => item(`Revisar mi ${n}`, 'Qué sobra y qué debería ser una regla', () => openReview(n))),
         item('Plantillas', 'Reglas por carpeta, skills y notas', openTemplates),
+        item('Cuál me conviene', 'El capítulo del libro', () => openChapter('formas')),
         item('Por qué cada archivo', 'El capítulo del libro', () => openChapter('proyecto'))));
+  }
+
+  async function useMode(mode) { await api('PUT', 'mode', { mode }); app.info().mode = mode; }
+  const start = async (kind) => { page.close(); await app.launch('claude', kind); };
+
+  function openFolder(names, pkg, has) {
+    const using = app.info().mode === 'carpeta';
+    show('Carpeta', openProject, prose(`Claude lee \`CLAUDE.md\` al empezar cada charla, así no le explicás todo de nuevo. ${has.length ? 'Ya tenés ' + has.map((n) => '`' + n + '`').join(' y ') + '.' : 'Falta armarlo.'}
+
+## Elegí cómo armarlo`),
+      items(item('Contestar un formulario', 'Sin IA. También arma los permisos que bloquean de verdad', async () => { await useMode('carpeta'); form(names, pkg); }),
+        item('Que Claude me entreviste', 'Pregunta de a una y lo escribe. Gasta de tu plan y no arma permisos', async () => { await useMode('carpeta'); await start('entrevista'); })),
+      ...(has.length && !using ? [button('Usar Carpeta con lo que ya tengo', true, async () => { await useMode('carpeta'); toast('Listo: ahora trabajás con Carpeta'); await openProject(); })] : []),
+      title('Después'),
+      items(item('Probar si Claude lo entendió', 'En una charla nueva', () => editPrompt(PROMPTS.find((p) => p.name === 'Probar el CLAUDE.md'))),
+        item('Convertir una corrección en regla', 'Para no repetirla', () => editPrompt(PROMPTS.find((p) => p.name === 'Convertir una corrección en regla')))));
+  }
+
+  async function openCoordinator(names, pkg, has) {
+    show('Coordinador', openProject, empty('Mirando el repositorio…'));
+    const now = turn, [c, skill] = await Promise.all([api('GET', 'changes'), read(SKILL)]);
+    if (now !== turn) return;
+    const using = app.info().mode === 'coordinador', found = pkg ? detect(pkg, names) : {}, draft = store.get(draftKey()) ?? {};
+    const count = el('select', { className: 'seek' }, ...[1, 2, 3, 4].map((n) => el('option', { value: n, textContent: n === 1 ? '1 hilo a la vez' : `${n} hilos a la vez`, selected: n === 2 })));
+    count.setAttribute('aria-label', 'Hilos a la vez');
+    const ready = c.repo && c.commits;
+    show('Coordinador', openProject, prose(`Le contás todo lo que hay que hacer. Te muestra cómo lo dividiría y, cuando le decís que sí, abre un hilo para cada parte. Cada uno trabaja en su propia copia, y nada se junta sin tu permiso.
+
+Corre en esta computadora. No son los Proyectos de claude.ai.`),
+      ...(!ready ? [el('blockquote', { className: 'note', textContent: c.repo ? 'Falta el primer commit: los hilos parten de ahí.' : 'Esta carpeta no usa git, y los hilos lo necesitan. Corré git init en la terminal y hacé un commit.' })] : []),
+      ...(ready && !has.length ? [note('Todavía no hay CLAUDE.md. Conviene armar primero la Carpeta: los hilos leen lo mismo.')] : []),
+      ...(ready && c.files.length ? [note('Tenés cambios sin commitear. Los hilos no los van a ver.')] : []),
+      ...(ready ? [count, button(skill ? 'Volver a armar los archivos' : 'Ver los archivos', !skill, () => preview({ ...found, ...draft, threads: count.value }, () => openCoordinator(names, pkg, has), 'coordinador'))] : []),
+      ...(ready && skill ? [button(using ? 'Abrir el Coordinador' : 'Usar Coordinador', true, async () => { if (!using) await useMode('coordinador'); await start('coordinador'); })] : []),
+      note('Con el plan Pro, empezá con dos. Todos gastan del mismo plan.'));
   }
 
   function form(names, pkg) {
@@ -336,19 +382,20 @@ export function extras(app) {
     show('Preparar proyecto', openProject, box, el('div', { className: 'stick' }, button('Ver los archivos', true, () => preview({ ...answers(), win: app.info().win }, () => form(names, pkg)))));
   }
 
-  async function preview(answers, again) {
+  async function preview(answers, again, mode = 'carpeta') {
+    const coordinator = mode === 'coordinador';
     const old = {}, times = {};
-    for (const p of ['CLAUDE.md', 'AGENTS.md', '.claude/settings.json', '.claude/hooks/al-terminar.mjs', 'SPEC.md']) {
+    for (const p of ['CLAUDE.md', 'AGENTS.md', '.claude/settings.json', '.claude/hooks/al-terminar.mjs', 'SPEC.md', SKILL, '.claude/agents/hilo.md', '.gitignore']) {
       const f = await read(p);
       if (f) { old[p] = f.text; times[p] = f.mtime; }
     }
-    const cards = build(answers, old).map((f) => {
+    const cards = (coordinator ? buildCoordinator : build)(answers, old).map((f) => {
       const exists = f.path in old, equal = old[f.path] === f.text;
       const on = el('input', { type: 'checkbox', className: 'switch', checked: !f.broken && !equal && (!exists || Boolean(f.merged)), disabled: Boolean(f.broken) });
       on.setAttribute('aria-label', 'Guardar ' + f.path);
       const text = el('textarea', { value: f.text ?? '', spellcheck: false });
       text.setAttribute('aria-label', f.path);
-      const warn = f.broken ? '' : equal ? 'Ya está igual.' : f.merged ? 'Ya existe: se suman las reglas nuevas y no se saca ninguna.' : exists ? 'Ya existe. Si lo activás, se reemplaza el tuyo.' : '';
+      const warn = f.broken ? '' : equal ? 'Ya está igual.' : f.merged ? 'Ya existe: se suma lo nuevo y no se saca nada.' : exists ? 'Ya existe. Si lo activás, se reemplaza el tuyo.' : '';
       return { ...f, on, area: text, node: el('div', { className: 'filecard' }, el('header', {}, el('b', { textContent: f.path }), on), el('p', { textContent: f.why }), ...(warn ? [el('p', { className: 'warn', textContent: warn })] : []), ...(f.broken ? [] : [text])) };
     });
     show('Revisá los archivos', again, ...cards.map((c) => c.node), el('div', { className: 'stick' }, button('Guardar los elegidos', true, async () => {
@@ -363,6 +410,20 @@ export function extras(app) {
         catch (e) { throw new Error(`${c.path}: ${e.message}.` + (done.length ? ` Sí se guardó ${done.join(', ')}.` : '')); }
       }
       await app.refreshTree();
+      if (coordinator) {
+        if (!await read(SKILL)) { toast('Falta guardar ' + SKILL); return; }
+        await useMode('coordinador');
+        show('Coordinador listo', null, prose(`Se guardó ${done.map((p) => '`' + p + '`').join(', ')}.
+
+## Ahora
+
+1. Hacé un commit con estos archivos.
+2. Abrí el Coordinador y contale todo lo que hay que hacer.
+3. Leé cómo lo divide antes de decirle que sí.
+
+Mientras esta forma esté elegida, el primer Claude que abras arranca como coordinador.`), button('Abrir el Coordinador', true, () => start('coordinador')), button('Listo', false, () => page.close()));
+        return;
+      }
       show('Proyecto preparado', null, prose(`Se guardó ${done.map((p) => '`' + p + '`').join(', ')}.
 
 ## Ahora
@@ -370,7 +431,7 @@ export function extras(app) {
 1. Cerrá las sesiones de Claude abiertas y abrí una nueva, para que lea los archivos.
 ${settings && answers.noEnv ? '2. Pedile que abra `.env`: tiene que fallar.\n' : ''}${done.includes('SPEC.md') ? '3. Arrancá con «Construí lo que dice `SPEC.md`».\n' : ''}
 Cuando lo corrijas dos veces por lo mismo, sumá una línea a \`CLAUDE.md\`.`),
-        button('Abrir Claude', true, async () => { page.close(); await app.launch('claude'); }), button('Listo', false, () => page.close()));
+        button('Abrir Claude', true, () => start('normal')), button('Listo', false, () => page.close()));
     })));
   }
 

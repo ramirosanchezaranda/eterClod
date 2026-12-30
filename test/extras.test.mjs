@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { WebSocket } from 'ws';
 import { execFileSync } from 'node:child_process';
 import { createApp } from '../app.mjs';
 
@@ -116,4 +117,47 @@ test('una suscripción vencida se borra y la prueba lo dice', async () => {
   assert.equal((await call('POST', 'push/test', { id })).status, 502);
   failWith = null;
   assert.equal((await call('POST', 'push/test', { id })).status, 404);
+});
+
+test('la forma de trabajo queda guardada y cambia cómo arranca Claude', { skip: process.platform === 'win32' }, async () => {
+  assert.equal((await call('GET', 'state')).data.mode, null);
+  assert.equal((await call('PUT', 'mode', { mode: 'otra' })).status, 400);
+  await call('PUT', 'mode', { mode: 'coordinador' });
+  assert.equal((await call('GET', 'state')).data.mode, 'coordinador');
+  await fs.mkdir(path.join(root, '.claude/skills/coordinar'), { recursive: true });
+  await fs.writeFile(path.join(root, '.claude/skills/coordinar/SKILL.md'), 'x');
+  const seen = async (start) => {
+    const { id } = (await call('POST', 'terms', { agent: 'claude', start })).data;
+    const ws = new WebSocket(base.replace('http', 'ws') + '/ws/term/' + id, { headers: { cookie, origin: base } });
+    let out = '';
+    ws.onmessage = (e) => { out += e.data; };
+    await until(() => /args:/.test(out));
+    await new Promise((r) => setTimeout(r, 200));
+    ws.close();
+    return { id, out: out.slice(out.lastIndexOf('args:')).replace(/\\r\\n|\s+/g, ' ') };
+  };
+  const one = await seen(), two = await seen(), three = await seen('entrevista');
+  assert.match(one.out, /coordinar\/SKILL/);
+  assert.doesNotMatch(two.out, /SKILL/);
+  assert.match(three.out, /Quiero armar/);
+  for (const t of [one, two, three]) await call('DELETE', 'terms?id=' + t.id);
+});
+
+test('se ve qué hizo cada hilo, con y sin commit', async () => {
+  git('config', '--unset', 'diff.external'); git('config', '--unset', 'core.fsmonitor');
+  const wt = '.claude/worktrees/hilo-1';
+  git('worktree', 'add', '-q', '-b', 'worktree-hilo-1', wt);
+  await fs.writeFile(path.join(root, wt, 'a.txt'), 'del hilo\n');
+  execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@a', 'commit', '-qam', 'h'], { cwd: path.join(root, wt) });
+  await fs.writeFile(path.join(root, wt, 'suelto.txt'), 'x\n');
+  const all = (await call('GET', 'changes')).data;
+  assert.deepEqual(all.threads, [{ id: 'hilo-1', branch: 'worktree-hilo-1' }]);
+  assert.ok(!all.files.some((f) => f.path.includes('worktrees')));
+  const c = (await call('GET', 'changes?thread=hilo-1')).data;
+  assert.deepEqual(c.files, [{ path: 'a.txt', kind: 'cambió' }, { path: 'suelto.txt', kind: 'nuevo' }]);
+  assert.equal(c.folder, wt);
+  assert.match((await call('GET', 'diff?path=a.txt&thread=hilo-1')).data.text, /^\+del hilo$/m);
+  assert.match((await call('GET', 'diff?path=suelto.txt&thread=hilo-1')).data.text, /^\+x$/m);
+  assert.equal((await call('GET', 'changes?thread=..')).status, 404);
+  assert.ok(!(await call('GET', 'find?q=suelto')).data.some?.((f) => f.path.includes('worktrees')));
 });

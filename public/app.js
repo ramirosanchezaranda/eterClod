@@ -140,7 +140,7 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 let info = { root: '', path: '', win: false };
 const more = extras({
   api, el, icon, ask, toast, act, place,
-  launch: (a) => focusApp(a), refreshTree: () => refreshTree(), info: () => info, away: () => app.hidden,
+  launch: (a, start) => launch(a, start), refreshTree: () => refreshTree(), info: () => info, away: () => app.hidden,
   async openFile(path, line) { await openFile(path); if (line && file?.path === path) { cm.setCursor(line - 1, 0); cm.scrollIntoView(null, 120); cm.focus(); } },
 });
 
@@ -550,9 +550,9 @@ async function syncTerms(state) {
 $('tm-yellow').onclick = () => file ? setSolo('editor') : go('home');
 $('tm-green').onclick = () => setSolo(app.dataset.solo === 'term' ? null : 'term');
 
-async function launch(agent) {
+async function launch(agent, start) {
   if (agent === 'claude' && account && !account.loggedIn) { openAccount(true); return; }
-  const t = await api('POST', 'terms', { agent: agent === 'terminal' ? undefined : agent });
+  const t = await api('POST', 'terms', { agent: agent === 'terminal' ? undefined : agent, start });
   if (!terms.has(t.id)) add(t);
   go('term');
   show(t.id);
@@ -1060,7 +1060,7 @@ async function tick() {
   ticked = Date.now();
   if (!running || busy || document.hidden) return;
   busy = true;
-  try { await syncTerms(await api('GET', stateUrl())); await refreshTree(); await followFile(); } catch {} finally { busy = false; }
+  try { const state = await api('GET', stateUrl()); info.mode = state.mode; await syncTerms(state); await refreshTree(); await followFile(); } catch {} finally { busy = false; }
 }
 setInterval(tick, 3000);
 let resting;

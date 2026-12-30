@@ -51,7 +51,7 @@ export async function find(root, text, { limit = 35, maxSeen = 20000 } = {}) {
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       seen++;
       const p = dir ? dir + '/' + e.name : e.name;
-      if (e.isDirectory()) { if (SKIP.has(e.name)) continue; queue.push(p); }
+      if (e.isDirectory()) { if (SKIP.has(e.name) || p === '.claude/worktrees') continue; queue.push(p); }
       if (e.name.toLowerCase().includes(needle) && out.length < limit) out.push({ name: e.name, dir: e.isDirectory(), path: p });
     }
   }
